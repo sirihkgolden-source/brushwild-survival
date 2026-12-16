@@ -968,3 +968,142 @@
     equipArmor: function (type) { return window.__game ? equipArmor(window.__game, type) : false; }
   };
 })();
+
+/* ===== 2026-12-16 iPhone 修復：搖桿防卡住＋模態面板互斥 =====
+   搖桿本體的 pointer/touch 生命週期在 index.js Pf() 以 window 層
+   收尾；這裏再守面板開啟、死亡／重生、切換 App 時即時清零向量
+   與圓鈕回中，並在直屏／矮橫屏把同時存在的面板改為單面板＋
+   明確切換（NPC 商店／倉庫 ⇄ 背包），關閉一邊即完整返回另一邊。 */
+(function () {
+  "use strict";
+  var SINGLE = "(orientation: portrait), (max-width: 759px), (orientation: landscape) and (max-height: 500px)";
+
+  function resetStick(releaseAll) {
+    var g = window.__game;
+    if (g && g.input) {
+      if (releaseAll && g.input.release) g.input.release();
+      if (g.input.stick) { g.input.stick.x = 0; g.input.stick.y = 0; }
+    }
+    var stick = document.getElementById("stick");
+    if (stick) {
+      stick.classList.remove("held");
+      var base = stick.firstElementChild;
+      if (base) {
+        base.style.left = base.style.top = base.style.right = base.style.bottom = "";
+        var nub = base.firstElementChild;
+        if (nub) nub.style.transform = "";
+      }
+    }
+  }
+  window.__svResetStick = resetStick;
+
+  /* 開任何功能面板前先停下；右手技能／攻擊掣不在此列，
+     雙指移動＋攻擊互不干擾。 */
+  document.addEventListener("pointerdown", function (ev) {
+    var t = ev.target;
+    if (t && t.closest && t.closest("#menu button, #sv-toggles button, #sv-board-open, #sv-close")) {
+      resetStick(false);
+    }
+  }, true);
+  window.addEventListener("blur", function () { resetStick(true); });
+  window.addEventListener("pagehide", function () { resetStick(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) resetStick(true);
+  });
+
+  /* 面板切換列（只在 NPC／倉庫與背包同時存在時出現） */
+  var switcher = document.createElement("div");
+  switcher.id = "sv-panel-switch";
+  switcher.setAttribute("role", "tablist");
+  switcher.setAttribute("aria-label", "面板切換");
+  switcher.hidden = true;
+  switcher.innerHTML =
+    '<button type="button" id="sv-switch-npc" role="tab"></button>' +
+    '<button type="button" id="sv-switch-bag" role="tab">背包</button>';
+  function mountSwitcher() {
+    if (document.body && !document.getElementById("sv-panel-switch")) {
+      document.body.appendChild(switcher);
+    }
+  }
+  if (document.body) mountSwitcher();
+  else document.addEventListener("DOMContentLoaded", mountSwitcher);
+
+  var activeId = null; // 目前顯示的面板 id（p-vendor 等的後綴）
+  switcher.addEventListener("click", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    activeId = btn.id === "sv-switch-bag" ? "inventory" : switcher.dataset.npcId;
+    syncPanels();
+  });
+
+  function panelId(panel) {
+    var m = /(?:^|\s)p-([a-z]+)(?:\s|$)/.exec(panel.className || "");
+    return m ? m[1] : null;
+  }
+
+  function syncPanels() {
+    var panels = Array.prototype.slice.call(
+      document.querySelectorAll("#panels .panel, #panels .overlay"));
+    var single = window.matchMedia(SINGLE).matches;
+    var ids = panels.map(panelId);
+    var npcId = ids.indexOf("vendor") >= 0 ? "vendor"
+      : ids.indexOf("stash") >= 0 ? "stash" : null;
+    var pair = single && npcId && ids.indexOf("inventory") >= 0;
+
+    if (!single || panels.length <= 1) {
+      panels.forEach(function (p) { p.classList.remove("sv-panel-hidden"); });
+      if (panels.length <= 1) activeId = ids[0] || null;
+    } else {
+      /* 預設先看 NPC；切去背包後 activeId 記住，關閉背包即返回 NPC */
+      if (!activeId || ids.indexOf(activeId) < 0) {
+        activeId = npcId || ids[ids.length - 1];
+      }
+      panels.forEach(function (p) {
+        p.classList.toggle("sv-panel-hidden", panelId(p) !== activeId);
+      });
+    }
+
+    document.body.classList.toggle("sv-panel-pair", !!pair);
+    switcher.hidden = !pair;
+    if (pair) {
+      switcher.dataset.npcId = npcId;
+      var npcBtn = document.getElementById("sv-switch-npc");
+      var bagBtn = document.getElementById("sv-switch-bag");
+      var npcLabel = npcId === "stash" ? "倉庫" : "商店";
+      if (npcBtn.textContent !== npcLabel) npcBtn.textContent = npcLabel;
+      npcBtn.setAttribute("aria-selected", activeId === npcId ? "true" : "false");
+      bagBtn.setAttribute("aria-selected", activeId === "inventory" ? "true" : "false");
+      npcBtn.classList.toggle("on", activeId === npcId);
+      bagBtn.classList.toggle("on", activeId === "inventory");
+    }
+    return panels.length > 0;
+  }
+
+  var wasDead = false;
+  var wasModal = false;
+  function guard() {
+    var modal = syncPanels();
+    var drawer = document.body.classList.contains("sv-drawer-open");
+    var board = document.body.classList.contains("sv-board-open");
+    var g = window.__game;
+    var dead = !!(g && g.player && g.player.dead);
+
+    /* 流浪商販彈窗不可壓在任何模態面板之上 */
+    if (modal || drawer || board) {
+      var trade = document.getElementById("sv-trade");
+      if (trade && trade.classList.contains("show")) trade.classList.remove("show");
+    }
+    /* 面板一開即停步；死亡與重生一刻同樣清零 */
+    if ((modal || drawer || board) && !wasModal) resetStick(false);
+    if (dead !== wasDead) resetStick(true);
+    wasModal = modal || drawer || board;
+    wasDead = dead;
+  }
+  setInterval(guard, 100);
+  window.addEventListener("resize", guard);
+  window.addEventListener("orientationchange", function () {
+    resetStick(false);
+    setTimeout(guard, 60);
+  });
+  guard();
+})();

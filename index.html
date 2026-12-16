@@ -894,31 +894,6 @@
   body.sv-placing #ui #survival button {
     pointer-events: auto !important;
   }
-  @media (orientation: portrait) {
-    /* NPC 商店／倉庫與背包在直屏上下分屏，兩邊都可捲動操作 */
-    #panels:has(.p-vendor) .p-vendor,
-    #panels:has(.p-stash) .p-stash {
-      top: max(env(safe-area-inset-top, 0px), 8px) !important;
-      transform: translateX(-50%) !important;
-      height: calc(46dvh - 12px) !important;
-      max-height: calc(46dvh - 12px) !important;
-    }
-    #panels:has(.p-vendor) .p-inventory,
-    #panels:has(.p-stash) .p-inventory {
-      top: auto !important;
-      bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 8px) !important;
-      transform: translateX(-50%) !important;
-      height: calc(54dvh - 12px) !important;
-      max-height: calc(54dvh - 12px) !important;
-    }
-    #panels .p-vendor .body, #panels .p-stash .body,
-    #panels:has(.p-vendor) .p-inventory .body,
-    #panels:has(.p-stash) .p-inventory .body {
-      min-height: 0; overflow-y: auto !important;
-      overscroll-behavior: contain; touch-action: pan-y;
-    }
-  }
-
   /* ===== 2026-12-16 控制被擋修復：底部明確分區，畫布讓位 =====
      直屏由下而上固定分區（不隨可用高度壓縮）：
      控制區 112px（搖桿＋技能兩列）→ 間距 8 → 功能列 38px
@@ -1127,6 +1102,47 @@
     html body #hotbar .slot.s4 { right: 218px; bottom: calc(var(--sv-safe-b) + 86px); }
     html body.sv-placing:not(.sv-drawer-bag):not(.sv-drawer-craft) #survival {
       bottom: 108px;
+    }
+  }
+
+  /* ===== 2026-12-16 面板互斥修復：直屏／矮橫屏單面板全屏 =====
+     NPC 商店／倉庫與背包同時存在時只顯示一邊，底部切換列
+     「商店／倉庫 ⇄ 背包」明確往返；標題與關閉鍵固定，內容捲動。 */
+  #sv-panel-switch {
+    position: fixed; left: 8px; right: 8px;
+    bottom: calc(var(--sv-safe-b, 0px) + 8px);
+    z-index: 95; display: flex; gap: 8px;
+  }
+  #sv-panel-switch[hidden] { display: none !important; }
+  #sv-panel-switch button {
+    flex: 1; min-height: 52px; font-size: 17px;
+    background: var(--paper, #f1ebdc); color: var(--ink, #4a2e18);
+    border: 1.5px solid var(--pen, #623c1e); border-radius: 12px;
+    touch-action: manipulation;
+  }
+  #sv-panel-switch button.on { background: #ffe9a8; font-weight: 700; }
+  @media (orientation: portrait), (max-width: 759px),
+         (orientation: landscape) and (max-height: 500px) {
+    #panels .panel, #panels .overlay {
+      left: 50% !important; right: auto !important;
+      top: var(--sv-safe-t, 8px) !important;
+      transform: translateX(-50%) !important;
+      width: calc(100vw - 16px) !important;
+      height: calc(100dvh - var(--sv-safe-t, 8px) - var(--sv-safe-b, 0px) - 8px) !important;
+      max-height: calc(100dvh - var(--sv-safe-t, 8px) - var(--sv-safe-b, 0px) - 8px) !important;
+      display: flex; flex-direction: column;
+    }
+    body.sv-panel-pair #panels .panel {
+      height: calc(100dvh - var(--sv-safe-t, 8px) - var(--sv-safe-b, 0px) - 72px) !important;
+      max-height: calc(100dvh - var(--sv-safe-t, 8px) - var(--sv-safe-b, 0px) - 72px) !important;
+    }
+    #panels .sv-panel-hidden { display: none !important; }
+    #panels .panel header, #panels .overlay > header { flex: none; }
+    #panels .panel .body, #panels .overlay .body {
+      flex: 1 1 auto; min-height: 0;
+      overflow-y: auto !important; overscroll-behavior: contain;
+      touch-action: pan-y; -webkit-overflow-scrolling: touch;
+      padding-bottom: 28px !important;
     }
   }
 </style>
