@@ -21,6 +21,7 @@ function words(s){
  }
  return ok?out.join(""):null;
 }
+var WORD_KEYS=Object.keys(WORD).filter(function(k){return k.length>=4;}).sort(function(a,b){return b.length-a.length;});
 function tr(s){
  if(!s||!/[A-Za-z]/.test(s))return s;
  var t=s.trim(); if(!t)return s;
@@ -42,9 +43,8 @@ function tr(s){
  /* 句中殘留的單位詞 */
  var r=t.replace(/, something new/g,"，有新物品").replace(/, RMB/g,"，滑鼠右鍵").replace(/, LMB/g,"，滑鼠左鍵").replace(/, MMB/g,"，滑鼠中鍵").replace(/, Space/g,"，空格鍵").replace(/, Tab/g,"，Tab 鍵").replace(/, Esc/g,"，Esc 鍵").replace(/([一-鿿])s(?=[\s:：，。]|$)/g,"$1").replace(/\bglint\b/g,"閃金").replace(/\bxp\b/g,"經驗").replace(/\blevel (\d+)/g,"等級 $1").replace(/\bLv (\d+)/g,"等級 $1");
  if(/[A-Za-z]{3,}/.test(r)){
-  var keys=Object.keys(WORD).filter(function(k){return k.length>=4;}).sort(function(a,b){return b.length-a.length;});
-  for(var i2=0;i2<keys.length;i2++){
-   var k2=keys[i2];
+  for(var i2=0;i2<WORD_KEYS.length;i2++){
+   var k2=WORD_KEYS[i2];
    if(r.indexOf(k2)>=0)r=r.split(k2).join(WORD[k2]);
   }
   r=r.replace(/([一-鿿])s(?=[\s:：，。]|$)/g,"$1");

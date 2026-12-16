@@ -29,8 +29,8 @@
   status.setAttribute("aria-label", "狀態");
 
   var toggles = el("div", "sv-toggles", null,
-    '<button type="button" id="sv-open-bag" aria-label="開啟或關閉生存背包">生存背包</button>' +
-    '<button type="button" id="sv-open-craft" aria-label="開啟或關閉生存合成">生存合成</button>');
+    '<button type="button" id="sv-open-bag" aria-label="開啟或關閉生存背包">生存\n背包</button>' +
+    '<button type="button" id="sv-open-craft" aria-label="開啟或關閉生存合成">生存\n合成</button>');
 
   var closeBtn = el("button", "sv-close", null, "關閉 ✕");
   closeBtn.type = "button";
@@ -109,20 +109,16 @@
   }
   window.__svToast = showToast;
   var lastPanelMsg = "";
-  new MutationObserver(function (records) {
+  function pollPanelMsg() {
     if (!drawer) return;
-    for (var i = 0; i < records.length; i++) {
-      var node = records[i].target;
-      var msgEl = node && node.nodeType === 1 ? node.closest && node.closest(".sv-msg") :
-        node && node.parentElement && node.parentElement.closest(".sv-msg");
-      if (!msgEl) continue;
-      var text = msgEl.textContent.trim();
-      if (text && text !== lastPanelMsg) {
-        lastPanelMsg = text;
-        showToast(text);
-      }
+    var msgEl = document.querySelector("#survival .sv-msg");
+    if (!msgEl) return;
+    var text = msgEl.textContent.trim();
+    if (text && text !== lastPanelMsg) {
+      lastPanelMsg = text;
+      showToast(text);
     }
-  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+  }
   function quickEat() {
     var g = window.__game;
     if (!g || !g.survival) return;
@@ -177,8 +173,31 @@
     var st = sv.state || {};
     var playing = g.started && !document.body.classList.contains("titled");
     document.body.classList.toggle("sv-playing", !!playing);
+    var originalModal = !!document.querySelector("#panels .panel, #panels .overlay, .scrim");
+    var tradeOpen = !!document.querySelector("#sv-trade.show");
+    var deadOpen = !!p.dead;
+    document.body.classList.toggle("sv-modal-open", originalModal);
+    document.body.classList.toggle("sv-trade-open", tradeOpen && !originalModal);
+    document.body.classList.toggle("sv-dead-open", deadOpen);
+    if (originalModal || deadOpen) {
+      if (drawer) setDrawer(null);
+      var boardClose = document.getElementById("sv-board-close");
+      if (document.body.classList.contains("sv-board-open") && boardClose) boardClose.click();
+    }
 
     /* 放置模式：收起抽屜，只留放置確認列 */
+    /* 抽屜開啟時核心更新凍結，仍即時計算附近建築與解鎖距離 */
+    var nearestBuilding = null, nearestDist = 4;
+    sv.nearWorkbench = false; sv.nearAlchemy = false;
+    (st.buildings || []).forEach(function (b) {
+      var d = Math.hypot(b.x - p.x, b.z - p.z);
+      if (d < nearestDist) { nearestDist = d; nearestBuilding = b; }
+      if (b.type === "workbench" && d <= 15) sv.nearWorkbench = true;
+      if (b.type === "alchemy" && d <= 15) sv.nearAlchemy = true;
+    });
+    if (nearestBuilding) sv.nearBuilding = nearestBuilding;
+    else if (sv.nearBuilding && Math.hypot(sv.nearBuilding.x - p.x, sv.nearBuilding.z - p.z) >= 4) sv.nearBuilding = null;
+
     var placing = !!sv.placing;
     document.body.classList.toggle("sv-placing", placing);
     if (placing && !lastPlacing && drawer) setDrawer(null);
@@ -200,17 +219,19 @@
     sync._potWas = !!sv.openPot;
 
     /* 野狼警告與休息淡出（面板收起時仍要顯示） */
-    var showWarn = !!(sv.warnMsg && g.time < sv.warnUntil);
+    var showWarn = !!(sv.warnMsg && g.time < sv.warnUntil && !deadOpen && !originalModal &&
+      !drawer && !tradeOpen && !document.body.classList.contains("sv-board-open"));
     var warnText = showWarn ? sv.warnMsg : "";
     if (warn.textContent !== warnText) warn.textContent = warnText;
     warn.classList.toggle("show", showWarn);
     fade.classList.toggle("show", sv.resting > 0);
-    if (drawer || document.body.classList.contains("sv-board-open")) return;
+    pollPanelMsg();
+    if (drawer || originalModal || tradeOpen || document.body.classList.contains("sv-board-open")) return;
 
     /* 快捷按鈕標籤 */
     var quick = document.getElementById("sv-quick");
     if (quick) {
-      var label = "採集／互動";
+      var label = "採集";
       if (window.__svNearExt) label = window.__svNearExt.label;
       else if (sv.nearBuilding && !placing) label = "互動・" + sv.bName(sv.nearBuilding.type);
       else if (sv.nearNode) label = "採集・" + (KIND[sv.nearNode.kind] || "資源");

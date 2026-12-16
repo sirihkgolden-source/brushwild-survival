@@ -81,19 +81,19 @@ window.__svMessageBoardConfig = MESSAGE_BOARD_CONFIG;
 
   var form = make("form", "sv-board-form");
   var contextLine = make("p", "sv-board-context", null, "狀態標籤：荒野旅人");
-  var nicknameLabel = make("label", null, null, "暱稱（最多 12 字，空白會用「荒野旅人」）");
+  var nicknameLabel = make("label", null, null, "暱稱");
   var nicknameInput = make("input", "sv-board-nickname");
   nicknameInput.type = "text";
   nicknameInput.maxLength = 12;
   nicknameInput.autocomplete = "nickname";
-  nicknameInput.placeholder = "荒野旅人";
+  nicknameInput.placeholder = "最多 12 字，空白用「荒野旅人」";
   nicknameLabel.appendChild(nicknameInput);
 
-  var messageLabel = make("label", null, null, "留言（最多 80 字）");
+  var messageLabel = make("label", null, null, "留言");
   var messageInput = make("textarea", "sv-board-message");
   messageInput.maxLength = 80;
   messageInput.rows = 3;
-  messageInput.placeholder = "寫下你在荒野的見聞……";
+  messageInput.placeholder = "寫下見聞（最多 80 字）……";
   messageLabel.appendChild(messageInput);
 
   var coordRow = make("div", "sv-board-coord-row");
