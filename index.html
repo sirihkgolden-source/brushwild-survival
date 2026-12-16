@@ -5,7 +5,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>筆繪荒野基礎版</title>
-<meta name="description" content="筆繪荒野基礎版：鉛筆手繪開放世界動作 RPG，加入飽食度、資源採集與營火生存循環。原作 kevintngo，MIT 授權。" />
+<meta name="description" content="筆繪荒野基礎版：鉛筆手繪開放世界動作 RPG，加入飽食度、四季生態、荒野巨獸、墨窟地牢、進階裝備與營火生存循環。原作 kevintngo，MIT 授權。" />
 <meta name="theme-color" content="#e8e2d4" />
 <link rel="icon" href="assets/static/favicon-32.png" sizes="32x32" type="image/png" />
 <link rel="icon" href="assets/static/favicon.svg" type="image/svg+xml" />
@@ -496,6 +496,428 @@
       height: 75dvh; max-height: 75dvh; }
     #sv-close { left: calc(12px + min(430px, 52vw) - 88px); }
   }
+
+  /* ===== 荒野巨獸、墨窟與進階裝備 ===== */
+  #sv-final-markers { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+  #sv-bossbar {
+    position: fixed; left: 50%; top: calc(max(env(safe-area-inset-top, 0px), 10px) + 92px);
+    transform: translateX(-50%); z-index: 58; width: min(520px, calc(100vw - 24px));
+    box-sizing: border-box; padding: 8px 14px 9px; pointer-events: none;
+    background: rgba(58,22,16,.92); color: #ffe9c9; border: 2px solid #d64634;
+    border-radius: 12px; box-shadow: 0 5px 20px rgba(0,0,0,.42); }
+  #sv-bossbar[hidden] { display: none; }
+  .sv-boss-head { display: flex; justify-content: space-between; gap: 12px; font-size: 19px; line-height: 1.15; }
+  .sv-boss-head span { color: #ffd28a; font-size: 15px; white-space: nowrap; }
+  .sv-boss-track { height: 13px; margin-top: 5px; overflow: hidden; border: 1.4px solid #ffe9c9; border-radius: 3px 5px; background: rgba(255,233,201,.16); }
+  .sv-boss-track i { display: block; width: 100%; height: 100%; transform-origin: left;
+    background: repeating-linear-gradient(118deg, #e0523d 0 3px, #9e2c20 3px 5px); }
+  .sv-boss-note { margin-top: 3px; font-size: 13.5px; line-height: 1.2; text-align: center; }
+  body.sv-drawer-craft #survival #sv-final,
+  body.sv-placing #survival #sv-final { display: none !important; }
+  #view, #ui, #sv-statusline, #sv-toggles, #sv-hotitems, #sv-bossbar, .sv-marker {
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sv-board input, #sv-board textarea { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+
+  @media (orientation: portrait) {
+    .sv-sl-bars { grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); }
+    /* 九個技能／藥劑／閃避／目標按鈕改為不重疊的弧形網格 */
+    html body.touch #hotbar .slot { width: 38px; height: 38px; }
+    html body.touch #hotbar .slot.act {
+      right: 8px; bottom: calc(8px + var(--sb, 0px)); width: 56px; height: 56px; }
+    html body.touch #hotbar .slot.d1 {
+      right: 72px; bottom: calc(8px + var(--sb, 0px)); width: 40px; height: 40px; }
+    html body.touch #hotbar .slot.s0 { right: 118px; bottom: calc(8px + var(--sb, 0px)); }
+    html body.touch #hotbar .slot.s1 { right: 164px; bottom: calc(8px + var(--sb, 0px)); }
+    html body.touch #hotbar .slot.d0 {
+      right: 8px; bottom: calc(72px + var(--sb, 0px)); width: 40px; height: 40px; }
+    html body.touch #hotbar .slot.s2 { right: 68px; bottom: calc(54px + var(--sb, 0px)); }
+    html body.touch #hotbar .slot.s3 { right: 112px; bottom: calc(54px + var(--sb, 0px)); }
+    html body.touch #hotbar .slot.s4 { right: 158px; bottom: calc(54px + var(--sb, 0px)); }
+    html body.touch #hotbar .slot.next {
+      right: 210px; bottom: calc(54px + var(--sb, 0px)); width: 38px; height: 38px; }
+  }
+  @media (orientation: landscape) {
+    #sv-bossbar { top: 58px; width: min(460px, 52vw); }
+    html body.sv-playing #sv-quick { right: 258px; bottom: 74px; }
+    html body.sv-playing #sv-eat { right: 258px; bottom: 138px; }
+    html body.sv-playing #sv-hotitems {
+      left: 132px; transform: none; gap: 5px; }
+    #sv-hotitems button { width: 44px; height: 46px; font-size: 12.5px; }
+    #sv-hot-craft { width: 52px !important; }
+    html body #hotbar .slot.s1 { right: 146px; bottom: 66px; }
+    html body #hotbar .slot.s4 { right: 202px; }
+    #sv-toast { bottom: 66px; }
+  }
+
+  /* ===== 2026-12-16 iPhone 截圖修復：模態層級與緊湊主畫面 ===== */
+  body.sv-modal-open #sv-statusline,
+  body.sv-modal-open #sv-toggles,
+  body.sv-modal-open #sv-board-open,
+  body.sv-modal-open #sv-hotitems,
+  body.sv-modal-open #sv-bossbar,
+  body.sv-modal-open #sv-toast,
+  body.sv-modal-open #sv-warnbar,
+  body.sv-modal-open #menu,
+  body.sv-modal-open #hotbar,
+  body.sv-modal-open #stick,
+  body.sv-modal-open #compass,
+  body.sv-modal-open #target,
+  body.sv-modal-open .hud-notes,
+  body.sv-drawer-open #sv-statusline,
+  body.sv-drawer-open #sv-toggles,
+  body.sv-drawer-open #sv-board-open,
+  body.sv-drawer-open #sv-hotitems,
+  body.sv-drawer-open #menu,
+  body.sv-drawer-open #hotbar,
+  body.sv-drawer-open #stick,
+  body.sv-drawer-open #compass,
+  body.sv-drawer-open #target,
+  body.sv-drawer-open .hud-notes > *:not(#survival),
+  body.sv-drawer-open #sv-toast,
+  body.sv-board-open #sv-statusline,
+  body.sv-board-open #sv-toggles,
+  body.sv-board-open #sv-board-open,
+  body.sv-board-open #sv-hotitems,
+  body.sv-board-open #menu,
+  body.sv-board-open #hotbar,
+  body.sv-board-open #stick,
+  body.sv-board-open #compass,
+  body.sv-board-open #target,
+  body.sv-board-open .hud-notes,
+  body.sv-trade-open #sv-statusline,
+  body.sv-trade-open #sv-toggles,
+  body.sv-trade-open #sv-board-open,
+  body.sv-trade-open #sv-hotitems,
+  body.sv-trade-open #menu,
+  body.sv-trade-open #hotbar,
+  body.sv-trade-open #stick,
+  body.sv-trade-open #compass,
+  body.sv-trade-open #target,
+  body.sv-trade-open .hud-notes {
+    display: none !important; pointer-events: none !important;
+  }
+  body.sv-modal-open #sv-board,
+  body.sv-modal-open #sv-board-mask,
+  body.sv-modal-open #survival,
+  body.sv-modal-open #sv-mask,
+  body.sv-modal-open #sv-close,
+  body.sv-modal-open #sv-trade { display: none !important; pointer-events: none !important; }
+  #panels { z-index: 90 !important; }
+  #panels .panel, #panels .overlay {
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 16px) !important;
+    box-sizing: border-box;
+  }
+  #panels .overlay {
+    width: min(1120px, calc(100vw - 16px)) !important;
+    height: min(820px, calc(100dvh - 16px)) !important;
+  }
+  #panels .panel .body, #panels .overlay .body,
+  #panels .branches, #panels .detail, #panels .settings-body {
+    min-height: 0; overflow-y: auto !important; overscroll-behavior: contain;
+    touch-action: pan-y; -webkit-overflow-scrolling: touch;
+  }
+  #panels .panel header, #panels .overlay > header { gap: 8px; min-width: 0; }
+  #panels .panel h2, #panels .overlay h2 { min-width: 0; overflow-wrap: anywhere; }
+  #panels .head-actions { flex: none; gap: 6px !important; }
+  .attrs .attr {
+    display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important;
+    align-items: center; gap: 10px;
+  }
+  .attrs .attr > div:first-child { min-width: 0; }
+  .attrs .attr strong { display: block; }
+  .attrs .attr small { display: block; overflow-wrap: anywhere; }
+  .attrs .attr .val { min-width: 44px; text-align: right; white-space: nowrap; }
+  @media (orientation: portrait) {
+    :root { --sv-canvas-h: 70dvh; --sv-below-h: 30dvh; }
+    html body.touch:not(.titled) { --view-h: var(--sv-canvas-h); --below: calc(var(--sv-canvas-h) + 76px); }
+    html body.touch.sv-playing #sv-statusline {
+      top: calc(var(--sv-canvas-h) + 4px); height: 62px; gap: 6px; padding: 4px 7px 5px 10px;
+    }
+    #sv-quick { width: 58px; min-height: 42px; padding: 2px 3px; font-size: 13.5px; white-space: normal; }
+    #sv-eat { width: 42px; min-height: 42px; font-size: 14px; }
+    html body.touch #menu { top: calc(var(--sv-canvas-h) + 72px); gap: 4px; }
+    html body.touch #menu button { width: 34px; height: 38px; }
+    html body.touch.sv-playing #sv-toggles {
+      left: auto; right: 68px; top: calc(var(--sv-canvas-h) + 72px); gap: 6px;
+    }
+    #sv-toggles button {
+      width: 52px; height: 38px; padding: 1px 2px; font-size: 13.5px;
+      line-height: 1.05; white-space: pre-line;
+    }
+    body.sv-playing #sv-board-open {
+      left: auto; right: 8px; top: calc(var(--sv-canvas-h) + 72px);
+      width: 54px; height: 38px; min-height: 38px; padding: 1px 2px;
+      font-size: 13.5px; line-height: 1.05; white-space: pre-line;
+    }
+    html body.touch .hud-notes #guide { bottom: calc(var(--sv-below-h) + 8px); }
+    html body.touch .hud-notes #log { bottom: calc(var(--sv-below-h) + 84px); }
+    html body.touch .hud-notes #prompt { bottom: calc(var(--sv-below-h) + 8px); }
+    html body.touch.sv-drawer-bag #survival,
+    html body.touch.sv-drawer-craft #survival {
+      bottom: calc(var(--sv-below-h) - 6px);
+      height: min(45dvh, calc(var(--sv-canvas-h) - 8px));
+      max-height: min(45dvh, calc(var(--sv-canvas-h) - 8px));
+    }
+    #sv-close { bottom: calc(var(--sv-below-h) + min(45dvh, calc(var(--sv-canvas-h) - 8px)) - 46px); }
+    #sv-board {
+      top: 4dvh; bottom: calc(var(--sv-below-h) + 4px);
+      max-height: calc(var(--sv-canvas-h) - 8px);
+    }
+    html body.touch.sv-placing:not(.sv-drawer-bag):not(.sv-drawer-craft) #survival {
+      bottom: calc(var(--sv-below-h) + 8px);
+    }
+    #sv-toast { bottom: calc(var(--sv-below-h) + 10px); }
+    #panels .panel, #panels .overlay {
+      left: 50% !important; right: auto !important; top: 50% !important;
+      transform: translate(-50%, -50%) !important;
+      width: calc(100vw - 16px) !important;
+    }
+    #panels .panel { max-height: calc(100dvh - 16px) !important; }
+    #panels .overlay { height: calc(100dvh - 16px) !important; }
+    #panels .panel h2, #panels .overlay h2 { font-size: 24px !important; }
+    #panels .points { font-size: 15px !important; white-space: nowrap; }
+    #panels .head-actions .btn { min-height: 40px; padding: 4px 8px !important; white-space: nowrap; }
+    #panels .panel .x, #panels .overlay .x { width: 40px !important; height: 40px !important; flex: none; }
+    #panels .panel .body { padding: 12px 16px 18px !important; }
+    #panels .sheet { gap: 4px 12px !important; font-size: 15px !important; }
+    #panels .row { flex-wrap: wrap; }
+    #panels .binding { grid-template-columns: minmax(0, 1fr) 78px 78px !important; }
+    #panels .binding .key:last-child { display: none; }
+  }
+  @media (orientation: portrait) and (max-height: 720px) {
+    :root { --sv-canvas-h: 58dvh; --sv-below-h: 42dvh; }
+    .sv-sl-place { font-size: 11.5px; }
+    html body.touch #stick { height: 118px; }
+    html body.touch #stick .base { width: 86px; height: 86px; bottom: 10px; }
+  }
+  @media (orientation: portrait) and (max-width: 380px) {
+    html body.touch #menu button { width: 32px; }
+    #sv-toggles button { width: 50px; }
+    body.sv-playing #sv-board-open { width: 52px; }
+    html body.touch.sv-playing #sv-toggles { right: 66px; }
+    #sv-quick { width: 54px; }
+    #sv-eat { width: 40px; }
+  }
+  @media (orientation: landscape) {
+    body.sv-playing #sv-board-open { right: 10px; top: 196px; width: 150px; height: 38px; }
+    #panels .panel, #panels .overlay { max-height: calc(100dvh - 12px) !important; }
+    #panels .overlay { height: min(820px, calc(100dvh - 12px)) !important; }
+  }
+
+  /* ===== 留言版三段式：列表優先，表單緊湊 ===== */
+  #sv-board {
+    display: flex; flex-direction: column; gap: 6px; overflow: hidden;
+    padding: 10px 12px calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+  }
+  #sv-board[hidden] { display: none; }
+  #sv-board-head { flex: none; gap: 6px; }
+  #sv-board-head strong { font-size: 20px; white-space: nowrap; }
+  #sv-board-head button { min-height: 38px; padding: 3px 10px; font-size: 14.5px; white-space: nowrap; }
+  #sv-board-notice {
+    flex: none; font-size: 12.5px; line-height: 1.2; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #sv-board-status {
+    flex: none; padding: 4px 9px; font-size: 13px; line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #sv-board-list {
+    flex: 1 1 42%; min-height: 180px; overflow-y: auto;
+    overscroll-behavior: contain; touch-action: pan-y;
+    -webkit-overflow-scrolling: touch; gap: 6px;
+  }
+  .sv-board-item { padding: 7px 9px; }
+  .sv-board-meta { font-size: 12.5px; margin-bottom: 2px; }
+  .sv-board-meta strong { font-size: 15px; }
+  .sv-board-text { font-size: 15px; line-height: 1.35; }
+  #sv-board-form {
+    flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px; padding-top: 7px; max-height: 52dvh; overflow-y: auto;
+    overscroll-behavior: contain; touch-action: pan-y;
+  }
+  #sv-board-context {
+    grid-column: 1; grid-row: 1; align-self: center; min-width: 0;
+    font-size: 12.5px; line-height: 1.2; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; color: var(--dim,#7a5f48);
+  }
+  #sv-board-count {
+    grid-column: 2; grid-row: 1; align-self: center; font-size: 12.5px;
+    white-space: nowrap; color: var(--dim,#7a5f48);
+  }
+  #sv-board-form label {
+    grid-column: 1 / -1; display: grid; grid-template-columns: 42px minmax(0, 1fr);
+    align-items: center; gap: 7px; font-size: 14px;
+  }
+  #sv-board-form input, #sv-board-form textarea {
+    padding: 7px 9px; font-size: 16px; line-height: 1.25;
+  }
+  #sv-board-form input { height: 40px; }
+  #sv-board-form textarea { height: 46px; max-height: 64px; resize: none; }
+  #sv-board-coord-row {
+    grid-column: 1; display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; min-width: 0;
+  }
+  #sv-board-coord-label {
+    display: inline-flex !important; grid-template-columns: none; gap: 5px !important;
+    min-height: 38px; font-size: 13.5px; white-space: nowrap;
+  }
+  #sv-board-coord-check { width: 20px !important; height: 20px; }
+  #sv-board-coord-button {
+    min-height: 38px; padding: 3px 9px; font-size: 13.5px; white-space: nowrap;
+  }
+  #sv-board-coord-preview {
+    grid-column: 1 / -1; font-size: 12.5px; line-height: 1.2;
+  }
+  #sv-board-submit {
+    grid-column: 2; min-width: 104px; min-height: 40px; padding: 4px 12px;
+    font-size: 15px; white-space: nowrap;
+  }
+  @media (orientation: portrait) {
+    #sv-board {
+      left: 8px; right: 8px; top: max(env(safe-area-inset-top, 0px), 8px);
+      bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 8px);
+      max-height: none; height: auto;
+    }
+  }
+  @media (orientation: landscape) {
+    #sv-board {
+      width: min(620px, calc(100vw - 24px));
+      height: min(94dvh, 640px); max-height: 94dvh;
+    }
+    #sv-board-list { min-height: 118px; }
+    #sv-board-notice { display: none; }
+  }
+
+  body.sv-modal-open #sv-markers, body.sv-modal-open #sv-depth-markers,
+  body.sv-modal-open #sv-final-markers, body.sv-drawer-open #sv-markers,
+  body.sv-drawer-open #sv-depth-markers, body.sv-drawer-open #sv-final-markers,
+  body.sv-board-open #sv-markers, body.sv-board-open #sv-depth-markers,
+  body.sv-board-open #sv-final-markers, body.sv-trade-open #sv-markers,
+  body.sv-trade-open #sv-depth-markers, body.sv-trade-open #sv-final-markers {
+    display: none !important; pointer-events: none !important;
+  }
+  @media (orientation: portrait) {
+    #panels .overlay h2 { font-size: 21px !important; white-space: nowrap; }
+    #panels .points, #panels .dim { white-space: nowrap; }
+  }
+
+  @media (orientation: landscape) {
+    html body.sv-playing #sv-toggles { right: 244px; top: 102px; gap: 6px; }
+    #sv-toggles button { width: 68px; height: 40px; }
+    body.sv-playing #sv-board-open {
+      right: 394px; top: 102px; width: 120px; height: 40px; min-height: 40px;
+    }
+  }
+
+  @media (orientation: landscape) {
+    #sv-board { gap: 4px; padding-top: 8px; }
+    #sv-board-head button { min-height: 34px; }
+    #sv-board-status { padding: 2px 8px; font-size: 12.5px; }
+    #sv-board-list { flex-basis: 44%; min-height: 132px; }
+    .sv-board-item { padding: 5px 8px; }
+    .sv-board-text { font-size: 14px; }
+    #sv-board-form {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 4px 8px; padding-top: 5px;
+    }
+    #sv-board-context { grid-column: 1; }
+    #sv-board-count { grid-column: 2; justify-self: end; }
+    #sv-board-form label { grid-column: auto; }
+    #sv-board-form input { height: 36px; }
+    #sv-board-form textarea { height: 40px; }
+    #sv-board-coord-row { grid-column: 1; }
+    #sv-board-submit { grid-column: 2; min-height: 38px; }
+  }
+
+  /* 生存抽屜是模態面板：使用近全屏高度，避免下層操作被裁切 */
+  #survival { scroll-padding-top: 58px; scroll-padding-bottom: 28px; }
+  #survival > .sv-head { order: 1; }
+  #survival > .sv-msg { order: 2; }
+  #survival > .sv-items { order: 3; }
+  #survival > .sv-actions { order: 4; }
+  #survival > #sv-depth { order: 5; }
+  #survival > #sv-final { order: 6; }
+  #survival > .sv-craft { order: 7; }
+  @media (orientation: portrait) {
+    html body.touch.sv-drawer-bag #survival,
+    html body.touch.sv-drawer-craft #survival {
+      left: 8px; right: 8px;
+      top: max(env(safe-area-inset-top, 0px), 8px);
+      bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 8px);
+      height: auto; max-height: none;
+      padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    }
+    html body.touch.sv-drawer-bag #sv-close,
+    html body.touch.sv-drawer-craft #sv-close {
+      top: calc(max(env(safe-area-inset-top, 0px), 8px) + 8px);
+      right: 16px; bottom: auto;
+    }
+  }
+  @media (orientation: landscape) {
+    html body.sv-drawer-bag #survival,
+    html body.sv-drawer-craft #survival {
+      top: 8px; bottom: 8px; height: auto; max-height: none;
+      padding-bottom: 24px;
+    }
+    html body.sv-drawer-bag #sv-close,
+    html body.sv-drawer-craft #sv-close { top: 16px; bottom: auto; }
+  }
+  body.sv-dead-open #sv-statusline,
+  body.sv-dead-open #sv-toggles,
+  body.sv-dead-open #sv-board-open,
+  body.sv-dead-open #sv-hotitems,
+  body.sv-dead-open #sv-bossbar,
+  body.sv-dead-open #sv-toast,
+  body.sv-dead-open #sv-warnbar,
+  body.sv-dead-open #menu,
+  body.sv-dead-open #hotbar,
+  body.sv-dead-open #stick,
+  body.sv-dead-open #compass,
+  body.sv-dead-open #target,
+  body.sv-dead-open .hud-notes,
+  body.sv-dead-open #sv-board,
+  body.sv-dead-open #sv-board-mask,
+  body.sv-dead-open #survival,
+  body.sv-dead-open #sv-mask,
+  body.sv-dead-open #sv-close,
+  body.sv-dead-open #sv-trade,
+  body.sv-dead-open #sv-markers,
+  body.sv-dead-open #sv-depth-markers,
+  body.sv-dead-open #sv-final-markers {
+    display: none !important; pointer-events: none !important;
+  }
+  body.sv-drawer-open #ui #survival,
+  body.sv-drawer-open #ui #survival section,
+  body.sv-drawer-open #ui #survival button,
+  body.sv-placing #ui #survival,
+  body.sv-placing #ui #survival section,
+  body.sv-placing #ui #survival button {
+    pointer-events: auto !important;
+  }
+  @media (orientation: portrait) {
+    /* NPC 商店／倉庫與背包在直屏上下分屏，兩邊都可捲動操作 */
+    #panels:has(.p-vendor) .p-vendor,
+    #panels:has(.p-stash) .p-stash {
+      top: max(env(safe-area-inset-top, 0px), 8px) !important;
+      transform: translateX(-50%) !important;
+      height: calc(46dvh - 12px) !important;
+      max-height: calc(46dvh - 12px) !important;
+    }
+    #panels:has(.p-vendor) .p-inventory,
+    #panels:has(.p-stash) .p-inventory {
+      top: auto !important;
+      bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 8px) !important;
+      transform: translateX(-50%) !important;
+      height: calc(54dvh - 12px) !important;
+      max-height: calc(54dvh - 12px) !important;
+    }
+    #panels .p-vendor .body, #panels .p-stash .body,
+    #panels:has(.p-vendor) .p-inventory .body,
+    #panels:has(.p-stash) .p-inventory .body {
+      min-height: 0; overflow-y: auto !important;
+      overscroll-behavior: contain; touch-action: pan-y;
+    }
+  }
 </style>
 </head>
 <body class="titled">
@@ -507,9 +929,10 @@
 <noscript><p style="padding:2em;font:18px Georgia,serif">筆繪荒野需要 JavaScript 與 WebGL 2 才能繪製世界。</p></noscript>
 <script async src="assets/index.js"></script>
 <script async src="assets/zh-tw.js"></script>
-<script async src="assets/survival-ext.js"></script>
-<script async src="assets/survival-ui.js"></script>
-<script async src="assets/survival-depth.js"></script>
-<script async src="assets/message-board.js"></script>
+<script src="assets/survival-ext.js"></script>
+<script src="assets/survival-ui.js"></script>
+<script src="assets/survival-depth.js"></script>
+<script src="assets/survival-final.js"></script>
+<script src="assets/message-board.js"></script>
 </body>
 </html>
