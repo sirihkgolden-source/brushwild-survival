@@ -1033,6 +1033,7 @@
   else document.addEventListener("DOMContentLoaded", mountSwitcher);
 
   var activeId = null; // 目前顯示的面板 id（p-vendor 等的後綴）
+  var wasPair = false;
   switcher.addEventListener("click", function (ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
     if (!btn) return;
@@ -1058,8 +1059,10 @@
       panels.forEach(function (p) { p.classList.remove("sv-panel-hidden"); });
       if (panels.length <= 1) activeId = ids[0] || null;
     } else {
-      /* 預設先看 NPC；切去背包後 activeId 記住，關閉背包即返回 NPC */
-      if (!activeId || ids.indexOf(activeId) < 0) {
+      /* 預設先看 NPC；切換列往返商店／倉庫與背包。
+         注意：撳 × 必須一次關閉全部面板（見下方 closeAllPanels），
+         否則關背包剩商店、關商店剩背包，永遠關不完。 */
+      if ((pair && !wasPair) || !activeId || ids.indexOf(activeId) < 0) {
         activeId = npcId || ids[ids.length - 1];
       }
       panels.forEach(function (p) {
@@ -1067,6 +1070,7 @@
       });
     }
 
+    wasPair = !!pair;
     document.body.classList.toggle("sv-panel-pair", !!pair);
     switcher.hidden = !pair;
     if (pair) {
@@ -1082,6 +1086,40 @@
     }
     return panels.length > 0;
   }
+
+  /* 配對面板（NPC 商店／倉庫 + 背包）撳任何 ×：一次關閉全部模態層。
+     原版每個 × 只關自己面板，配對時關背包剩商店、關商店剩背包，
+     玩家永遠關不完（Siri 截圖「關不到」根源）。 */
+  function closeAllPanels() {
+    var g = window.__game;
+    var panels = Array.prototype.slice.call(
+      document.querySelectorAll("#panels .panel, #panels .overlay"));
+    var ids = panels.map(panelId).filter(Boolean);
+    if (g && g.bus) {
+      ids.forEach(function (id) { g.bus.emit("ui:toggle", id); });
+    }
+    activeId = null;
+    switcher.hidden = true;
+    document.body.classList.remove("sv-panel-pair");
+    /* 清走任何殘留遮罩／彈窗，HUD 即時恢復 */
+    var trade = document.getElementById("sv-trade");
+    if (trade) trade.classList.remove("show");
+    setTimeout(syncPanels, 60);
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    var xBtn = t.closest("#panels .panel .x, #panels .overlay .x");
+    if (!xBtn) return;
+    var ids = Array.prototype.slice.call(
+      document.querySelectorAll("#panels .panel, #panels .overlay")).map(panelId);
+    var paired = (ids.indexOf("vendor") >= 0 || ids.indexOf("stash") >= 0) &&
+      ids.indexOf("inventory") >= 0;
+    if (!paired) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeAllPanels();
+  }, true);
 
   var wasDead = false;
   var wasModal = false;
@@ -1110,4 +1148,293 @@
     setTimeout(guard, 60);
   });
   guard();
+})();
+
+/* ===== 省電模式：畫質優先／平衡省電（預設）／極致省電 =====
+   平衡／極致限制 30 FPS、WebGL 渲染解析度縮放（UI DOM 保持清晰）、
+   減少陰影投射與環境粒子；面板／標題／靜止時再降幀，隱藏時暫停
+   （rAF 本身暫停，恢復時重置幀時鐘，核心 dt 上限 0.05 秒，
+   不跳時間、不扣飽食）；存檔節流，隱藏／離開頁面即時保存。 */
+(function () {
+  var MODES = {
+    quality:  { label: "畫質優先", fps: 60, scale: 1,    quality: "high",
+      steady: false, casters: 24, particle: 1,    syncMs: 90,
+      saveMs: 0,    panelFps: 20, titleFps: 30, idleFps: 30 },
+    balanced: { label: "平衡省電", fps: 30, scale: 0.75, quality: "high",
+      steady: true,  casters: 14, particle: 0.5,  syncMs: 160,
+      saveMs: 4000, panelFps: 10, titleFps: 15, idleFps: 15 },
+    extreme:  { label: "極致省電", fps: 30, scale: 0.6,  quality: "low",
+      steady: true,  casters: 8,  particle: 0.25, syncMs: 280,
+      saveMs: 8000, panelFps: 8,  titleFps: 10, idleFps: 10 }
+  };
+  var KEY = "brushwild.power.v1";
+  var mode = "balanced";
+  try {
+    var saved = window.localStorage && window.localStorage.getItem(KEY);
+    if (saved && MODES[saved]) mode = saved;
+  } catch (e) { /* 私密模式讀不到就用預設平衡 */ }
+  function cfg() { return MODES[mode]; }
+
+  var patchedGame = null;
+  var saveTimer = null, lastSaveAt = 0, pendingSave = false;
+  var lastInputAt = performance.now();
+  var stillSince = performance.now(), lastPos = null;
+  var frameStamps = [];
+
+  function flushSave() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    var g = window.__game;
+    if (g && g._svOrigSave && (pendingSave || document.hidden)) {
+      pendingSave = false;
+      lastSaveAt = Date.now();
+      g._svOrigSave();
+    }
+  }
+
+  function patch(g) {
+    if (!g || patchedGame === g) return;
+    patchedGame = g;
+
+    /* 渲染解析度：canvas 像素 = CSS × min(DPR,2) × 模式縮放 */
+    g.resize = function () {
+      var rect = g.canvas.getBoundingClientRect();
+      var dpr = Math.min(window.devicePixelRatio || 1, 2) * cfg().scale;
+      g.renderer.resize(Math.max(1, Math.round(rect.width)),
+        Math.max(1, Math.round(rect.height)), dpr);
+    };
+
+    /* 存檔節流：平衡 4 秒、極致 8 秒內合併；隱藏／離開即時保存 */
+    g._svOrigSave = g.save.bind(g);
+    g.save = function () {
+      var wait = cfg().saveMs - (Date.now() - lastSaveAt);
+      if (!cfg().saveMs || document.hidden || wait <= 0) {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        pendingSave = false;
+        lastSaveAt = Date.now();
+        return g._svOrigSave();
+      }
+      pendingSave = true;
+      if (!saveTimer) saveTimer = setTimeout(flushSave, wait);
+    };
+
+    /* 環境粒子減量（戰鬥提示、技能特效不受影響） */
+    if (g.fx && g.fx.spawn && !g.fx._svPowerPatched) {
+      var origSpawn = g.fx.spawn.bind(g.fx);
+      g.fx._svPowerPatched = true;
+      g.fx.spawn = function (kind) {
+        if ((kind === "mote" || kind === "leaf" || kind === "cloud" ||
+             kind === "ripple") && Math.random() > cfg().particle)
+          return null;
+        return origSpawn.apply(null, arguments);
+      };
+    }
+
+    /* 陰影投射數量上限 */
+    if (g.renderer && g.renderer.render && !g.renderer._svPowerPatched) {
+      var origRender = g.renderer.render.bind(g.renderer);
+      g.renderer._svPowerPatched = true;
+      g.renderer.render = function (frame) {
+        if (frame && frame.casterCount > cfg().casters)
+          frame.casterCount = cfg().casters;
+        return origRender(frame);
+      };
+    }
+
+    /* 量測實際幀率（設定頁顯示與驗證用） */
+    if (g.bus && g.bus.on) {
+      g.bus.on("frame", function () {
+        var now = performance.now();
+        frameStamps.push(now);
+        while (frameStamps.length && now - frameStamps[0] > 2000)
+          frameStamps.shift();
+      });
+    }
+  }
+
+  function modalOpen() {
+    var b = document.body.classList;
+    return b.contains("sv-modal-open") || b.contains("sv-drawer-open") ||
+      b.contains("sv-board-open") || b.contains("sv-trade-open") ||
+      b.contains("sv-dead-open");
+  }
+
+  function effectiveFps(g) {
+    var c = cfg();
+    if (document.hidden) return 1;
+    if (modalOpen()) return c.panelFps;
+    if (!g.started || !document.body.classList.contains("sv-playing"))
+      return c.titleFps;
+    var p = g.player;
+    if (p && !p.dead && !(g.survival && g.survival.placing) &&
+        performance.now() - stillSince > 3000 &&
+        performance.now() - lastInputAt > 3000) {
+      var nearMonster = false;
+      var list = (g.entities && g.entities.list) || [];
+      for (var i = 0; i < list.length; i++) {
+        var e = list[i];
+        if (e && e.kind === "monster" && !e.dead && !e.gone &&
+            Math.hypot(e.x - p.x, e.z - p.z) < 14) { nearMonster = true; break; }
+      }
+      if (!nearMonster) return c.idleFps;
+    }
+    return c.fps;
+  }
+
+  function apply(forceResize) {
+    var g = window.__game;
+    if (!g || !g.settings || !g.renderer) return;
+    patch(g);
+    var c = cfg();
+    g.settings.fpsCap = effectiveFps(g);
+    g.settings.quality = c.quality; /* 非 auto：停用自動升解析度 */
+    g.renderer.quality = c.quality;
+    g.renderer.steady = c.steady || !!g.settings.steadyLines;
+    if (g.view)
+      g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
+    if (!g.renderer.software) {
+      var target = 0.8 * c.scale;
+      if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
+        g.renderer.scale = target;
+        forceResize = true;
+      }
+    }
+    if (forceResize && g.canvas) g.resize();
+    updateSettingsUI();
+  }
+
+  function setMode(next, announce) {
+    if (!MODES[next]) return;
+    mode = next;
+    try { window.localStorage.setItem(KEY, mode); } catch (e) {}
+    lastInputAt = performance.now();
+    stillSince = performance.now();
+    apply(true);
+    if (announce) {
+      var g = window.__game, c = cfg();
+      var text = "已切換至「" + c.label + "」：" + c.fps + " FPS、渲染解析度 " +
+        Math.round(c.scale * 100) + "%，介面保持清晰，選擇已保存。";
+      if (g && g.survival && g.survival.say) g.survival.say(text);
+    }
+  }
+
+  /* 設定「畫面」頁注入省電模式選擇（原版設定重繪後自動補回） */
+  function injectSettings() {
+    var body = document.querySelector(".overlay.settings .settings-body");
+    if (!body || document.getElementById("sv-power-row")) return;
+    if (body.textContent.indexOf("繪圖品質") < 0) return;
+    var row = document.createElement("div");
+    row.id = "sv-power-row";
+    row.innerHTML =
+      '<div class="label">省電模式</div>' +
+      '<p class="dim sv-power-hint">平衡省電（預設）：30 FPS、渲染解析度 75%，' +
+      '面板／標題／靜止時再降幀。極致省電：60% 解析度、粒子與陰影再減少。' +
+      '畫質優先：60 FPS、全解析度。介面文字不受影響。</p>' +
+      '<div class="sv-power-btns" role="group" aria-label="省電模式">' +
+      '<button type="button" data-power="quality">畫質優先</button>' +
+      '<button type="button" data-power="balanced">平衡省電</button>' +
+      '<button type="button" data-power="extreme">極致省電</button></div>' +
+      '<p class="dim" id="sv-power-stats"></p>';
+    body.insertBefore(row, body.firstChild);
+    row.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest
+        ? ev.target.closest("button[data-power]") : null;
+      if (btn) setMode(btn.getAttribute("data-power"), true);
+    });
+    updateSettingsUI();
+  }
+
+  function stats() {
+    var g = window.__game;
+    var now = performance.now();
+    while (frameStamps.length && now - frameStamps[0] > 2000)
+      frameStamps.shift();
+    var fps = frameStamps.length > 1
+      ? (frameStamps.length - 1) * 1000 /
+        (frameStamps[frameStamps.length - 1] - frameStamps[0])
+      : (g && g.fps ? g.fps : 0);
+    return {
+      mode: mode, label: cfg().label,
+      fpsCap: g && g.settings ? g.settings.fpsCap : null,
+      measuredFps: Math.round(fps * 10) / 10,
+      frameMs: fps ? Math.round(1000 / fps * 10) / 10 : null,
+      canvasW: g && g.canvas ? g.canvas.width : null,
+      canvasH: g && g.canvas ? g.canvas.height : null,
+      cssW: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().width) : null,
+      cssH: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().height) : null,
+      renderScale: cfg().scale,
+      sceneScale: g && g.renderer ? g.renderer.scale : null,
+      quality: g && g.renderer ? g.renderer.quality : null,
+      hidden: document.hidden, modal: modalOpen()
+    };
+  }
+
+  function updateSettingsUI() {
+    var row = document.getElementById("sv-power-row");
+    if (!row) return;
+    Array.prototype.forEach.call(
+      row.querySelectorAll("button[data-power]"), function (btn) {
+        var on = btn.getAttribute("data-power") === mode;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    var el = document.getElementById("sv-power-stats");
+    if (el) {
+      var s = stats();
+      el.textContent = "目前：" + s.label + "・上限 " + s.fpsCap + " FPS・實測約 " +
+        s.measuredFps + " FPS（" + (s.frameMs || "—") + " ms/幀）・畫布 " +
+        s.canvasW + "×" + s.canvasH + " 像素";
+    }
+  }
+
+  function tick() {
+    var g = window.__game;
+    if (g && g.player) {
+      var p = g.player;
+      if (!lastPos || Math.hypot(p.x - lastPos.x, p.z - lastPos.z) > 0.05 ||
+          p.dash || p.action) {
+        stillSince = performance.now();
+        lastPos = { x: p.x, z: p.z };
+      }
+    }
+    apply(false);
+    injectSettings();
+  }
+
+  ["pointerdown", "touchstart", "keydown", "wheel"].forEach(function (type) {
+    document.addEventListener(type, function () {
+      lastInputAt = performance.now();
+      stillSince = performance.now();
+      var g = window.__game;
+      if (g && g.settings && !modalOpen() && !document.hidden &&
+          document.body.classList.contains("sv-playing"))
+        g.settings.fpsCap = cfg().fps;
+    }, { passive: true, capture: true });
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    var g = window.__game;
+    if (document.hidden) {
+      flushSave();
+      if (g && g.settings) g.settings.fpsCap = 1;
+    } else {
+      /* 恢復：重置幀時鐘，避免時間跳躍（核心 dt 亦有 0.05 秒上限） */
+      lastInputAt = performance.now();
+      stillSince = performance.now();
+      if (g) g.lastFrame = performance.now();
+      apply(false);
+    }
+  });
+  window.addEventListener("pagehide", flushSave);
+  window.addEventListener("beforeunload", flushSave);
+  window.addEventListener("orientationchange", function () {
+    setTimeout(function () { apply(true); }, 80);
+  });
+
+  window.__svPower = {
+    cfg: cfg, setMode: setMode, stats: stats,
+    getMode: function () { return mode; },
+    apply: function () { apply(true); }
+  };
+  setInterval(tick, 250);
+  tick();
 })();

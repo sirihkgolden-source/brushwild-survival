@@ -47,6 +47,18 @@
   var fade = el("div", "sv-restfade", null, "");
   fade.setAttribute("aria-hidden", "true");
 
+  /* 自由放置工具列：建築名／距離／可否放置原因 + 旋轉／取消／確認 */
+  var placebar = el("div", "sv-placebar", "plate",
+    '<div id="sv-place-info" role="status" aria-live="polite">' +
+      '<strong id="sv-place-name">放置建築</strong>' +
+      '<span id="sv-place-reason">點按或拖動地面選位置</span>' +
+    '</div>' +
+    '<button type="button" id="sv-place-rotate" aria-label="旋轉建築方向">旋轉</button>' +
+    '<button type="button" id="sv-place-cancel" aria-label="取消放置並退回材料">取消</button>' +
+    '<button type="button" id="sv-place-confirm" aria-label="確認放置建築">確認放置</button>');
+  placebar.setAttribute("role", "toolbar");
+  placebar.setAttribute("aria-label", "建築放置");
+
   function mount() {
     if (!document.body || document.getElementById("sv-statusline")) return;
     document.body.appendChild(mask);
@@ -57,6 +69,7 @@
     document.body.appendChild(closeBtn);
     document.body.appendChild(warn);
     document.body.appendChild(fade);
+    document.body.appendChild(placebar);
   }
   if (document.body) mount();
   else document.addEventListener("DOMContentLoaded", mount);
@@ -87,6 +100,9 @@
     else if (t.id === "sv-eat") quickEat();
     else if (t.id === "sv-hot-craft") setDrawer(drawer === "craft" ? null : "craft");
     else if (t.dataset && t.dataset.hot) hotUse(t.dataset.hot);
+    else if (t.id === "sv-place-rotate") rotatePlace();
+    else if (t.id === "sv-place-cancel") cancelPlaceNow();
+    else if (t.id === "sv-place-confirm") confirmPlaceNow();
     else if (t.id === "sv-quick") {
       var g = window.__game;
       if (!g || !g.survival) return;
@@ -148,6 +164,15 @@
   document.addEventListener("keydown", function (ev) {
     var tag = ev.target && ev.target.tagName;
     if (/INPUT|TEXTAREA|SELECT/.test(tag || "")) return;
+    var g0 = window.__game;
+    if (g0 && g0.survival && g0.survival.placing) {
+      if (ev.key === "r" || ev.key === "R") {
+        ev.preventDefault(); ev.stopPropagation(); rotatePlace();
+      } else if (ev.key === "Enter") {
+        ev.preventDefault(); ev.stopPropagation(); confirmPlaceNow();
+      }
+      return;
+    }
     var landscape = innerWidth > innerHeight;
     if (landscape && (ev.key === "c" || ev.key === "C")) {
       ev.preventDefault(); ev.stopPropagation();
@@ -157,6 +182,218 @@
       hotUse(HOT[Number(ev.key) - 1][0]);
     }
   }, true);
+
+  /* ===== 自由放置：點按／拖動地面選位，3～12 單位夾邊界 ===== */
+  var BUILD_RADIUS = { campfire: 0.62, chest: 0.62, workbench: 0.95, pot: 0.55,
+    tent: 1.25, wall: 1.25, alchemy: 0.95, dryingRack: 0.85, charcoalKiln: 0.85,
+    spikeTrap: 0.8, lighthouse: 0.95, pantry: 1.0, signpost: 0.35 };
+  var placeClampNote = "";   // 太近／太遠夾邊界提示
+  var placePatched = false;
+  var dragPointerId = null;
+
+  function placeCheck(g, sv) {
+    var p = g.player;
+    if (!sv.placing || !sv.placePos) return { ok: false, dist: 0, reason: "未在放置" };
+    var x = sv.placePos.x, z = sv.placePos.z;
+    var dist = Math.hypot(x - p.x, z - p.z);
+    var radius = BUILD_RADIUS[sv.placing] || 0.7;
+    function bad(reason) { return { ok: false, dist: dist, reason: reason }; }
+    if (dist < 2.9) return bad("太近角色（距離 " + dist.toFixed(1) + "／最少 3 單位），拖遠一點");
+    if (dist > 12.1) return bad("太遠（距離 " + dist.toFixed(1) + "／最多 12 單位），拖近一點或走近");
+    if (g.world.waterDepth(x, z) > 0.05) return bad("水面不可放置，換去岸邊陸地");
+    if (!g.world.walkable(x, z)) return bad("地面太陡／不可行走，換平坦位置");
+    var buildings = sv.state.buildings || [];
+    for (var i = 0; i < buildings.length; i++) {
+      var b = buildings[i];
+      var need = radius + (BUILD_RADIUS[b.type] || 0.7) + 0.25;
+      if (Math.hypot(b.x - x, b.z - z) < need)
+        return bad("與" + sv.bName(b.type) + "重疊，移開一點");
+    }
+    var obstacle = null;
+    if (g.world.forEachProp) {
+      g.world.forEachProp(x, z, 3.5, function (prop) {
+        if (obstacle || !prop.def || !(prop.def.collide > 0)) return;
+        var collide = prop.def.collide * (prop.scale || 1);
+        var key = prop.def.id + ":" + prop.x.toFixed(1) + "," + prop.z.toFixed(1);
+        if (window.__svDepletedMap && window.__svDepletedMap.has(key))
+          collide *= window.__svDepletedMap.get(key);
+        if (collide > 0 && Math.hypot(prop.x - x, prop.z - z) < collide + radius * 0.65)
+          obstacle = prop.def.id;
+      });
+    }
+    if (obstacle) {
+      var names = { tree: "樹木", pine: "松樹", palm: "棕櫚", rock: "岩石", house: "房屋",
+        stall: "攤檔", well: "水井", waystone: "路石", chest: "寶箱", tent: "帳篷",
+        campfire: "營火", stone: "石柱", crystal: "水晶", beacon: "燈塔", windmill: "風車",
+        delve: "墨窟入口", haystack: "草垛", mushroom: "蘑菇", bigcap: "巨菇" };
+      return bad("與" + (names[obstacle] || "障礙物") + "重疊，移開一點");
+    }
+    var site = g.world.sites && g.world.sites.near ? g.world.sites.near(x, z) : null;
+    if (site && site.plaza && Math.hypot(site.x - x, site.z - z) < site.plaza * 0.5)
+      return bad("阻擋道路／廣場中心，移到廣場邊緣以外");
+    var ents = (g.entities && g.entities.list) || [];
+    for (var j = 0; j < ents.length; j++) {
+      var e = ents[j];
+      if (!e || e.dead || e.gone) continue;
+      if ((e.kind === "npc" || e.kind === "monster") &&
+          Math.hypot(e.x - x, e.z - z) < radius + (e.radius || 0.4) + 0.3)
+        return bad("有角色阻擋，等佢行開或換位置");
+    }
+    return { ok: true, dist: dist, reason: "可放置" };
+  }
+
+  function clampPlace(g, sv, gx, gz) {
+    var p = g.player;
+    var dx = gx - p.x, dz = gz - p.z;
+    var raw = Math.hypot(dx, dz);
+    if (raw < 0.01) {
+      var yaw = p.yaw || 0;
+      dx = Math.sin(yaw); dz = Math.cos(yaw); raw = 1;
+    }
+    var clamped = Math.max(3, Math.min(12, raw));
+    placeClampNote = raw > 12 ? "所指太遠，已夾到最遠 12 單位"
+      : raw < 3 ? "所指太近，已夾到最近 3 單位" : "";
+    sv.placePos = { x: p.x + dx / raw * clamped, z: p.z + dz / raw * clamped };
+  }
+
+  function groundAt(g, clientX, clientY) {
+    var canvas = g.canvas || document.getElementById("view");
+    if (!canvas || !g.camera || !g.camera.ray || !g.world.raycast) return null;
+    var rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    var nx = (clientX - rect.left) / rect.width * 2 - 1;
+    var ny = 1 - (clientY - rect.top) / rect.height * 2;
+    var ray = g.camera.ray(nx, ny);
+    return g.world.raycast(ray.origin, ray.dir);
+  }
+
+  function updatePlacebar() {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    var sv = g.survival;
+    if (sv.placeYaw === undefined || sv.placeYaw === null)
+      sv.placeYaw = g.player.yaw || 0;
+    var check = placeCheck(g, sv);
+    var nameEl = document.getElementById("sv-place-name");
+    var reasonEl = document.getElementById("sv-place-reason");
+    var confirmBtn = document.getElementById("sv-place-confirm");
+    var name = "放置" + sv.bName(sv.placing) + "・距離 " + check.dist.toFixed(1) + "／3～12";
+    if (nameEl && nameEl.textContent !== name) nameEl.textContent = name;
+    var reason = check.ok
+      ? "可放置" + (placeClampNote ? "（" + placeClampNote + "）" : "・拖動地面微調，旋轉改方向")
+      : check.reason + (placeClampNote ? "（" + placeClampNote + "）" : "");
+    if (reasonEl && reasonEl.textContent !== reason) reasonEl.textContent = reason;
+    if (reasonEl) reasonEl.className = check.ok ? "good" : "bad";
+    if (confirmBtn) confirmBtn.disabled = !check.ok;
+    return check;
+  }
+
+  function rotatePlace() {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    var sv = g.survival;
+    sv.placeYaw = ((sv.placeYaw || 0) + Math.PI / 12) % (Math.PI * 2);
+    updatePlacebar();
+  }
+
+  function confirmPlaceNow() {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    var check = updatePlacebar();
+    if (check && !check.ok) { g.survival.deny(check.reason + "，未有損失材料。"); return; }
+    g.survival.confirmPlace();
+    updatePlacebar();
+  }
+
+  function cancelPlaceNow() {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    g.survival.cancelPlace();
+  }
+
+  /* 包住核心放置函式：有效性原因、旋轉方向存入建築並保存 */
+  function patchSurvival(g) {
+    if (placePatched || !g || !g.survival) return;
+    placePatched = true;
+    var sv = g.survival;
+    sv.placeValid = function () { return placeCheck(g, sv).ok; };
+    var origSetPlace = sv.setPlace.bind(sv);
+    sv.setPlace = function (x, z) {
+      if (!sv.placing) return origSetPlace(x, z);
+      clampPlace(g, sv, x, z);
+      updatePlacebar();
+    };
+    var origConfirm = sv.confirmPlace.bind(sv);
+    sv.confirmPlace = function () {
+      var type = sv.placing;
+      var yaw = sv.placeYaw;
+      var pos = sv.placePos ? { x: sv.placePos.x, z: sv.placePos.z } : null;
+      var ok = origConfirm();
+      if (ok && type && pos) {
+        var list = sv.state.buildings || [];
+        for (var i = list.length - 1; i >= 0; i--) {
+          if (list[i].type === type &&
+              Math.hypot(list[i].x - pos.x, list[i].z - pos.z) < 0.01) {
+            list[i].yaw = yaw || 0;
+            break;
+          }
+        }
+        sv.placeYaw = null;
+        placeClampNote = "";
+        g.save();
+      }
+      return ok;
+    };
+    var origCancel = sv.cancelPlace.bind(sv);
+    sv.cancelPlace = function () {
+      var ok = origCancel();
+      if (ok) { sv.placeYaw = null; placeClampNote = ""; }
+      return ok;
+    };
+  }
+
+  /* 放置期間點按／拖動地面選位；攔截畫布輸入，唔誤觸移動／攻擊／採集。
+     左搖桿（#stick）與工具列不在畫布上，照常可用。 */
+  function placePointer(ev, isDown) {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    var canvas = g.canvas || document.getElementById("view");
+    if (ev.target !== canvas) return;
+    if (ev.pointerType === "mouse" && ev.button === 2 && isDown) {
+      ev.preventDefault(); ev.stopPropagation();
+      cancelPlaceNow();
+      return;
+    }
+    if (isDown && ev.pointerType === "mouse" && ev.button !== 0) return;
+    if (dragPointerId !== null && ev.pointerId !== dragPointerId) {
+      ev.preventDefault(); ev.stopPropagation();
+      return;
+    }
+    var ground = groundAt(g, ev.clientX, ev.clientY);
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (isDown) dragPointerId = ev.pointerId;
+    if (ground) {
+      clampPlace(g, g.survival, ground.x, ground.z);
+      updatePlacebar();
+    }
+  }
+  document.addEventListener("pointerdown", function (ev) { placePointer(ev, true); }, true);
+  document.addEventListener("pointermove", function (ev) {
+    var g = window.__game;
+    if (!g || !g.survival || !g.survival.placing) return;
+    if (ev.pointerType === "mouse" || dragPointerId === ev.pointerId)
+      placePointer(ev, false);
+  }, true);
+  function endDrag(ev) {
+    var g = window.__game;
+    var canvas = g && (g.canvas || document.getElementById("view"));
+    if (g && g.survival && g.survival.placing && ev.target === canvas)
+      ev.stopPropagation();
+    if (dragPointerId === ev.pointerId) dragPointerId = null;
+  }
+  document.addEventListener("pointerup", endDrag, true);
+  document.addEventListener("pointercancel", endDrag, true);
 
   function pct(v, max) {
     if (!max || max <= 0) return "scaleX(0)";
@@ -169,6 +406,7 @@
     var g = window.__game;
     if (!g || !g.player || !g.survival) return;
     var sv = g.survival;
+    patchSurvival(g);
     var p = g.player;
     var st = sv.state || {};
     var playing = g.started && !document.body.classList.contains("titled");
@@ -200,7 +438,13 @@
 
     var placing = !!sv.placing;
     document.body.classList.toggle("sv-placing", placing);
-    if (placing && !lastPlacing && drawer) setDrawer(null);
+    if (placing && !lastPlacing) {
+      if (drawer) setDrawer(null);
+      sv.placeYaw = p.yaw || 0;
+      placeClampNote = "";
+      dragPointerId = null;
+    }
+    if (placing) updatePlacebar();
     lastPlacing = placing;
 
     /* 木箱／陶土燉鍋開啟時自動彈出合成抽屜並捲到該區 */

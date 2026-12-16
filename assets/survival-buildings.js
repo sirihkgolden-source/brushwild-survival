@@ -849,7 +849,12 @@ void entSurf(vec3 q, float mat, inout Surf s) {
   function sync() {
     requestAnimationFrame(sync);
     var now = performance.now();
-    if (now - lastSync < 90) return;
+    /* 省電模式降頻建築／標籤同步；放置預覽保持即時 */
+    var syncMs = 90;
+    var g0 = window.__game;
+    if (window.__svPower && !(g0 && g0.survival && g0.survival.placing))
+      syncMs = window.__svPower.cfg().syncMs;
+    if (now - lastSync < syncMs) return;
     lastSync = now;
     var g = window.__game;
     if (!g || !g.player || !g.survival || !g.entities) return;
@@ -872,7 +877,8 @@ void entSurf(vec3 q, float mat, inout Surf s) {
         var y = g.world.surface(b.x, b.z) - 0.04;
         var e = ensureEnt(g, key, "building", b.type, b.x, y, b.z,
           RADIUS[b.type] || 0.7, LABEL_H[b.type] || 1.4);
-        e.yaw = hashYaw(b.x, b.z);
+        e.yaw = (b.yaw === undefined || b.yaw === null) ? hashYaw(b.x, b.z) : b.yaw;
+        e.ghost = false; e.shade = 1;
         var m = buildingMode(g, sv, b);
         e.extra = m.mode;
         e.action = m.prog;
@@ -881,7 +887,7 @@ void entSurf(vec3 q, float mat, inout Surf s) {
         e.hover = sv.nearBuilding === b;
         e.colors[0] = [1, 1, 1];
         var d = Math.hypot(b.x - p.x, b.z - p.z);
-        if (d < 9 && !document.body.classList.contains("sv-modal-open") &&
+        if (d < 9 && !sv.placing && !document.body.classList.contains("sv-modal-open") &&
             !document.body.classList.contains("sv-drawer-open")) {
           labels.push({ x: b.x, y: y + (LABEL_H[b.type] || 1.4), z: b.z,
             text: sv.bName(b.type) + statusSuffix(b) });
@@ -896,13 +902,16 @@ void entSurf(vec3 q, float mat, inout Surf s) {
         var pe = ensureEnt(g, key2, "building", sv.placing, px,
           g.world.surface(px, pz) - 0.04, pz, RADIUS[sv.placing] || 0.7,
           LABEL_H[sv.placing] || 1.4);
-        pe.yaw = hashYaw(px, pz);
+        pe.yaw = (sv.placeYaw === undefined || sv.placeYaw === null)
+          ? hashYaw(px, pz) : sv.placeYaw;
         pe.extra = sv.placing === "campfire" ? 1 : 0;
         pe.action = 1; pe.walk = 1;
         var valid = sv.placeValid ? sv.placeValid() : true;
         pe.hover = !valid;
-        pe.colors[0] = valid ? [0.72, 1.05, 0.72] : [1.1, 0.62, 0.58];
-        pe.flash = 0.35;
+        pe.ghost = true;
+        pe.shade = 0.62;
+        pe.colors[0] = valid ? [0.55, 1.15, 0.55] : [1.2, 0.45, 0.42];
+        pe.flash = 0.5;
       }
 
       /* 群落採集節點（由 survival-ext 暴露，含枯竭狀態） */

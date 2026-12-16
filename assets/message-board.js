@@ -370,7 +370,7 @@ window.__svMessageBoardConfig = MESSAGE_BOARD_CONFIG;
     cooldownUntil = Date.now() + 20000;
     updateCooldown();
     if (cooldownTimer) clearInterval(cooldownTimer);
-    cooldownTimer = setInterval(updateCooldown, 250);
+    cooldownTimer = setInterval(updateCooldown, 1000);
   }
 
   function currentCoord() {

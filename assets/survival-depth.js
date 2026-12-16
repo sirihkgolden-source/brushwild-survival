@@ -180,7 +180,7 @@
         sv.placing = id;
         var dir = [Math.sin(g.player.yaw || 0), Math.cos(g.player.yaw || 0)];
         sv.placePos = { x: g.player.x + dir[0] * 4, z: g.player.z + dir[1] * 4 };
-        sv.say("已扣除材料，正在放置" + br.name + "：移動滑鼠或點按地面選位置（距離 3～12 單位），左鍵或「確認放置」建立，右鍵、Esc 或「取消」退回材料。");
+        sv.say("已扣除材料，正在放置" + br.name + "：點按或拖動地面自由選位置（距離 3～12 單位），撳「確認放置」建立，「取消」全額退回材料。");
         g.save();
         return true;
       }

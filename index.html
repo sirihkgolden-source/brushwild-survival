@@ -1156,6 +1156,415 @@
     -webkit-background-clip: text;
     background-clip: text;
   }
+
+  /* ===== 2026-12-16 橫屏全面修正 + 自由放置工具列 =====
+     根因：舊橫屏抽屜留有 transform:translateY(-50%)，後加的
+     top/bottom 覆蓋未清 transform，面板被推上畫面外、關閉鍵浮在
+     內容上、底部列被裁。以下以 844×390／844×340（100dvh +
+     safe-area）為基準重排：模態完整落入視窗、固定標題列含關閉鍵、
+     內容獨立捲動到底、開面板隱藏全部 HUD／提示。 */
+  :root {
+    --sv-safe-l: max(env(safe-area-inset-left, 0px), 8px);
+    --sv-safe-r: max(env(safe-area-inset-right, 0px), 8px);
+  }
+
+  /* 放置工具列：緊湊底部列，永不中央大橫幅遮地面 */
+  #sv-placebar {
+    display: none; position: fixed; z-index: 68; box-sizing: border-box;
+    align-items: center; gap: 8px; padding: 7px 9px;
+    background: rgba(241,235,220,.96); border: 1.6px solid var(--pen,#623c1e);
+    border-radius: 13px; box-shadow: 2px 4px rgba(98,60,30,.25);
+    color: var(--ink,#4a2e18);
+  }
+  body.sv-placing #sv-placebar { display: flex; }
+  body.sv-modal-open #sv-placebar, body.sv-drawer-open #sv-placebar,
+  body.sv-board-open #sv-placebar, body.sv-dead-open #sv-placebar { display: none !important; }
+  #sv-place-info { flex: 1 1 auto; min-width: 0; line-height: 1.2; }
+  #sv-place-info strong { display: block; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sv-place-info span { display: block; font-size: 13px; color: var(--dim,#7a5f48); overflow-wrap: anywhere; }
+  #sv-place-info span.bad { color: #b3341f; }
+  #sv-place-info span.good { color: #3d7a2e; }
+  #sv-placebar button {
+    flex: none; min-height: 44px; padding: 4px 13px; font-size: 15.5px;
+    background: var(--paper,#f1ebdc); border: 1.6px solid var(--pen,#623c1e);
+    border-radius: 10px; color: var(--ink,#4a2e18); touch-action: manipulation;
+    white-space: nowrap;
+  }
+  #sv-place-confirm { background: repeating-linear-gradient(118deg, rgba(244,190,62,.75) 0 2.5px, rgba(244,190,62,.3) 2.5px 3.6px); font-weight: 700; }
+  #sv-place-confirm:disabled { opacity: .42; }
+  #sv-placebar button:active { transform: scale(.95); }
+
+  /* 開任何模態面板：HUD、搖桿、技能、快捷欄、toast／技能提示全隱藏 */
+  body.sv-modal-open #guide, body.sv-modal-open #log, body.sv-modal-open #prompt,
+  body.sv-modal-open #tracker, body.sv-modal-open #toast, body.sv-modal-open #sv-toast,
+  body.sv-modal-open #sv-warnbar, body.sv-modal-open #sv-bossbar,
+  body.sv-modal-open #target, body.sv-modal-open #compass, body.sv-modal-open #menu,
+  body.sv-modal-open #hotbar, body.sv-modal-open #stick, body.sv-modal-open #sv-statusline,
+  body.sv-modal-open #sv-toggles, body.sv-modal-open #sv-board-open,
+  body.sv-modal-open #sv-hotitems, body.sv-modal-open #sv-zone-banner,
+  body.sv-drawer-open #guide, body.sv-drawer-open #log, body.sv-drawer-open #prompt,
+  body.sv-drawer-open #tracker, body.sv-drawer-open #toast, body.sv-drawer-open #sv-toast,
+  body.sv-drawer-open #sv-warnbar, body.sv-drawer-open #sv-bossbar,
+  body.sv-drawer-open #target, body.sv-drawer-open #compass, body.sv-drawer-open #menu,
+  body.sv-drawer-open #hotbar, body.sv-drawer-open #stick, body.sv-drawer-open #sv-statusline,
+  body.sv-drawer-open #sv-toggles, body.sv-drawer-open #sv-board-open,
+  body.sv-drawer-open #sv-hotitems, body.sv-drawer-open #sv-zone-banner,
+  body.sv-board-open #guide, body.sv-board-open #log, body.sv-board-open #prompt,
+  body.sv-board-open #tracker, body.sv-board-open #toast, body.sv-board-open #sv-toast,
+  body.sv-board-open #sv-warnbar, body.sv-board-open #sv-bossbar,
+  body.sv-board-open #target, body.sv-board-open #compass, body.sv-board-open #menu,
+  body.sv-board-open #hotbar, body.sv-board-open #stick, body.sv-board-open #sv-statusline,
+  body.sv-board-open #sv-toggles, body.sv-board-open #sv-board-open,
+  body.sv-board-open #sv-hotitems, body.sv-board-open #sv-zone-banner,
+  body.sv-trade-open #guide, body.sv-trade-open #log, body.sv-trade-open #prompt,
+  body.sv-trade-open #tracker, body.sv-trade-open #toast, body.sv-trade-open #sv-toast,
+  body.sv-trade-open #sv-warnbar, body.sv-trade-open #sv-bossbar,
+  body.sv-trade-open #target, body.sv-trade-open #compass, body.sv-trade-open #menu,
+  body.sv-trade-open #hotbar, body.sv-trade-open #stick, body.sv-trade-open #sv-statusline,
+  body.sv-trade-open #sv-toggles, body.sv-trade-open #sv-board-open,
+  body.sv-trade-open #sv-hotitems, body.sv-trade-open #sv-zone-banner,
+  body.sv-dead-open #guide, body.sv-dead-open #log, body.sv-dead-open #prompt,
+  body.sv-dead-open #tracker, body.sv-dead-open #toast, body.sv-dead-open #sv-toast,
+  body.sv-dead-open #target, body.sv-dead-open #compass, body.sv-dead-open #menu,
+  body.sv-dead-open #hotbar, body.sv-dead-open #stick, body.sv-dead-open #sv-statusline,
+  body.sv-dead-open #sv-toggles, body.sv-dead-open #sv-board-open,
+  body.sv-dead-open #sv-hotitems, body.sv-dead-open #sv-zone-banner {
+    display: none !important; pointer-events: none !important;
+  }
+
+  /* 放置模式：只留左搖桿微調 + 工具列，地面與預覽全露出；
+     舊生存面板內的放置橫幅不再顯示 */
+  html body.touch.sv-placing:not(.sv-drawer-bag):not(.sv-drawer-craft) #ui #survival,
+  html body.sv-placing #ui #survival { display: none !important; }
+  body.sv-placing #menu, body.sv-placing #sv-toggles, body.sv-placing #sv-board-open,
+  body.sv-placing #sv-hotitems, body.sv-placing #hotbar, body.sv-placing #guide,
+  body.sv-placing #log, body.sv-placing #prompt, body.sv-placing #toast,
+  body.sv-placing #sv-toast, body.sv-placing #target, body.sv-placing #compass,
+  body.sv-placing #tracker, body.sv-placing #sv-bossbar, body.sv-placing #sv-zone-banner,
+  body.sv-placing #sv-bld-labels, body.sv-placing #sv-markers,
+  body.sv-placing #sv-depth-markers, body.sv-placing #sv-final-markers,
+  body.sv-placing #sv-quick, body.sv-placing #sv-eat {
+    display: none !important; pointer-events: none !important;
+  }
+
+  /* 生存抽屜共同：固定標題列（標題 + 關閉鍵預留位）、內容捲到底 */
+  #survival > .sv-head {
+    position: sticky; top: 0; z-index: 6; box-sizing: border-box;
+    min-height: 48px; align-items: center; gap: 10px;
+    margin: 0 -12px; padding: 6px 112px 6px 14px;
+    background: var(--paper,#f1ebdc);
+    border-bottom: 1.4px solid var(--pen,#623c1e);
+  }
+  #survival > .sv-head strong { font-size: 0; white-space: nowrap; }
+  body.sv-drawer-bag #survival > .sv-head strong::after {
+    content: "生存背包"; font-size: 20px; color: var(--red-ink,#b3341f);
+  }
+  body.sv-drawer-craft #survival > .sv-head strong::after {
+    content: "生存合成"; font-size: 20px; color: var(--red-ink,#b3341f);
+  }
+  html[lang="zh-Hans"] body.sv-drawer-bag #survival > .sv-head strong::after { content: "生存背包"; }
+  html[lang="zh-Hans"] body.sv-drawer-craft #survival > .sv-head strong::after { content: "生存合成"; }
+  html[lang="en"] body.sv-drawer-bag #survival > .sv-head strong::after { content: "Survival Bag"; }
+  html[lang="en"] body.sv-drawer-craft #survival > .sv-head strong::after { content: "Survival Crafting"; }
+  html[lang="id"] body.sv-drawer-bag #survival > .sv-head strong::after { content: "Tas Survival"; }
+  html[lang="id"] body.sv-drawer-craft #survival > .sv-head strong::after { content: "Pembuatan Survival"; }
+  #survival > .sv-head strong { flex: none; }
+  #survival > .sv-head .dim {
+    flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.25;
+    text-align: right; overflow-wrap: anywhere;
+  }
+  #survival .sv-msg { margin: 0; font-size: 13.5px; line-height: 1.3; color: var(--dim,#7a5f48); overflow-wrap: anywhere; }
+  body.sv-drawer-open #survival .sv-warn { display: none !important; }
+  #sv-close { width: 76px; height: 40px; min-height: 40px; padding: 2px 8px; white-space: nowrap; }
+  #survival .sv-craft { gap: 0; }
+  #survival .sv-craft > .sv-head {
+    min-height: 34px; padding: 6px 2px 4px; align-items: center;
+    border-bottom: 1.2px dashed rgba(98,60,30,.45);
+  }
+  #survival .sv-recipe {
+    align-items: center; gap: 8px; padding: 6px 2px;
+    border-bottom: 1px dashed rgba(98,60,30,.3);
+  }
+  #survival .sv-rname { font-size: 15.5px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+  #survival .sv-rcost { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; min-width: 0; }
+  #survival .sv-recipe .sv-btn { min-height: 40px; padding: 3px 10px; font-size: 15px; white-space: nowrap; }
+  #survival .sv-actions .sv-btn { min-height: 42px; white-space: normal; overflow-wrap: anywhere; }
+  #survival .sv-chest { gap: 0; }
+  #survival .sv-chest > .sv-head { min-height: 36px; padding: 8px 2px 4px; align-items: center; }
+  #survival > .sv-chest { order: 8; }
+  #survival > .sv-placing { order: 8; }
+  #panels .overlay.menu { gap: 10px; }
+
+  @media (orientation: landscape) {
+    :root {
+      --sv-panel-w: min(600px, calc(100vw - var(--sv-safe-l) - var(--sv-safe-r) - 8px));
+      --sv-modal-h: calc(100dvh - var(--sv-safe-t) - var(--sv-safe-b) - 8px);
+    }
+
+    /* 主畫面 HUD 分區收緊：四角不重疊、間距至少 8px */
+    html body.sv-playing #sv-statusline {
+      left: var(--sv-safe-l); top: var(--sv-safe-t); width: 292px; height: 68px;
+      padding: 4px 10px; box-sizing: border-box;
+    }
+    html body.sv-playing #sv-statusline .sv-sl-place { font-size: 13px; line-height: 1.15; }
+    html body.sv-playing #sv-statusline .sv-sl-bars { gap: 2px 8px; }
+    html body.sv-playing #sv-statusline .sv-sl-meter { font-size: 11.5px; line-height: 1.15; }
+    html body.sv-playing #sv-statusline .sv-sl-bar { height: 7px; }
+    #sv-toggles button { white-space: pre-line; line-height: 1.05; }
+    html body.touch #menu, html body #menu { left: var(--sv-safe-l); top: calc(var(--sv-safe-t) + 76px); }
+    html body.sv-playing #sv-toggles { left: calc(var(--sv-safe-l) + 240px); top: calc(var(--sv-safe-t) + 76px); }
+    body.sv-playing #sv-board-open { left: calc(var(--sv-safe-l) + 388px); top: calc(var(--sv-safe-t) + 76px); }
+    html body.touch #compass, html body #compass { right: var(--sv-safe-r); top: var(--sv-safe-t); }
+    html body.touch #target, html body #target { top: var(--sv-safe-t); width: 200px; }
+    html body.touch #guide, html body #guide {
+      left: auto; right: var(--sv-safe-r); top: calc(var(--sv-safe-t) + 80px);
+      width: min(292px, 36vw); max-width: min(292px, 36vw);
+      padding: 6px 10px 7px 14px; gap: 10px; box-sizing: border-box;
+    }
+    #sv-toast, #sv-warnbar { box-sizing: border-box; }
+    html body #guide p { font-size: 15.5px; line-height: 1.25; }
+    html body.touch #log, html body #log { left: var(--sv-safe-l); top: calc(var(--sv-safe-t) + 122px); max-width: 292px; }
+    html body.touch #prompt, html body #prompt { bottom: calc(var(--sv-safe-b) + 112px); max-width: min(340px, 60vw); }
+    #sv-warnbar, .sv-warn { right: var(--sv-safe-r); top: calc(var(--sv-safe-t) + 80px); width: min(292px, 36vw); max-width: min(292px, 36vw); }
+    /* toast 佔用右上提示位（與 guide 互斥），不壓技能輪盤 */
+    #sv-toast {
+      left: auto; right: var(--sv-safe-r); transform: none;
+      top: calc(var(--sv-safe-t) + 80px); bottom: auto;
+      width: min(292px, 36vw); max-width: min(292px, 36vw);
+    }
+    /* 同位置提示互斥，避免 bounding box 重疊 */
+    body:has(#sv-toast.show) #guide, body:has(#sv-warnbar.show) #guide,
+    body:has(#sv-bossbar:not([hidden])) #guide, body:has(#sv-bossbar:not([hidden])) #log,
+    body:has(#sv-bossbar:not([hidden])) #sv-toast,
+    body:has(#sv-zone-banner.show) #guide, body:has(#sv-zone-banner.show) #log,
+    body:has(#prompt) #log, body:has(#prompt) #guide { display: none !important; }
+    html body.touch #stick, html body #stick { left: var(--sv-safe-l); }
+    html body.sv-playing #sv-hotitems { left: calc(var(--sv-safe-l) + 128px); }
+    html body.sv-playing #sv-quick { left: calc(var(--sv-safe-l) + 128px); }
+    html body.sv-playing #sv-eat { left: calc(var(--sv-safe-l) + 286px); }
+
+    /* 生存背包／合成抽屜：完整落入視窗，清走舊 transform */
+    html body.sv-drawer-bag #survival, html body.sv-drawer-craft #survival {
+      display: flex !important; flex-direction: column; gap: 6px;
+      position: fixed; left: var(--sv-safe-l); right: auto;
+      top: var(--sv-safe-t); bottom: calc(var(--sv-safe-b) + 8px);
+      transform: none; width: var(--sv-panel-w); height: auto; max-height: none;
+      overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+      z-index: 70; box-sizing: border-box;
+      padding: 0 12px calc(24px + var(--sv-safe-b));
+      touch-action: pan-y; scroll-padding-top: 56px; scroll-padding-bottom: 32px;
+    }
+    html body.sv-drawer-bag #sv-close, html body.sv-drawer-craft #sv-close {
+      display: block; position: fixed; z-index: 71;
+      left: calc(var(--sv-safe-l) + var(--sv-panel-w) - 88px); right: auto;
+      top: calc(var(--sv-safe-t) + 4px); bottom: auto; transform: none;
+    }
+    html body #survival .sv-items { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    html body #survival .sv-item { min-height: 52px; }
+    html body #survival .sv-recipe { grid-template-columns: 92px minmax(0, 1fr) 64px; }
+    html body #survival .sv-chest .sv-recipe { grid-template-columns: 76px minmax(0, 1fr) 58px 58px; }
+    html body #survival .sv-craft { max-height: none; overflow: visible; padding-right: 0; }
+
+    /* 原版面板／overlay：角色、背包、技能、任務、設定、NPC／商店、地圖、選單 */
+    #panels .panel, #panels .overlay {
+      left: 50% !important; right: auto !important;
+      top: var(--sv-safe-t) !important; bottom: auto !important;
+      transform: translateX(-50%) !important;
+      height: var(--sv-modal-h) !important; max-height: var(--sv-modal-h) !important;
+      box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden;
+    }
+    #panels .panel { width: min(600px, calc(100vw - 16px)) !important; }
+    #panels .panel.wide { width: min(680px, calc(100vw - 16px)) !important; }
+    #panels .overlay { width: min(980px, calc(100vw - 16px)) !important; }
+    #panels .overlay.menu { width: min(520px, calc(100vw - 16px)) !important; height: auto !important; overflow-y: auto; }
+    #panels .overlay.help { width: min(680px, calc(100vw - 16px)) !important; height: auto !important; }
+    body.sv-panel-pair #panels .panel {
+      height: calc(var(--sv-modal-h) - 64px) !important;
+      max-height: calc(var(--sv-modal-h) - 64px) !important;
+    }
+    #panels .panel header, #panels .overlay > header {
+      flex: none; margin: 0 12px; padding: 7px 0 7px 6px; min-height: 48px; box-sizing: border-box;
+    }
+    #panels .panel h2, #panels .overlay h2 { font-size: 24px !important; line-height: 1.15; }
+    #panels .panel .x, #panels .overlay .x { width: 40px !important; height: 40px !important; flex: none; }
+    #panels .panel .body, #panels .overlay .body {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto !important;
+      overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+      padding: 10px 16px calc(24px + var(--sv-safe-b)) !important;
+      scroll-padding-bottom: 32px;
+    }
+    #panels .tree-layout { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1fr) 280px; }
+    #panels .branches, #panels .detail {
+      min-height: 0; overflow-y: auto !important; overscroll-behavior: contain;
+      touch-action: pan-y; padding-bottom: calc(24px + var(--sv-safe-b));
+    }
+    #panels .settings-layout {
+      flex: 1 1 auto; min-height: 0; grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 10px 16px 12px;
+    }
+    #panels .settings-layout .tabs { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+    #panels .settings-layout .tab { min-height: 38px; padding: 4px 14px 6px; font-size: 16px; }
+    #panels .settings-body {
+      min-height: 0; overflow-y: auto !important; overscroll-behavior: contain;
+      touch-action: pan-y; padding-bottom: calc(24px + var(--sv-safe-b));
+    }
+    #panels .binding { grid-template-columns: minmax(0, 1fr) 84px 84px 84px !important; }
+    .scrim { padding: 8px; box-sizing: border-box; }
+    .confirm {
+      width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+      overflow-y: auto; box-sizing: border-box;
+    }
+    .tooltip { max-width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: hidden; }
+
+    /* 留言版：固定標題列 + 列表捲動 + 表單緊湊，完整落入視窗 */
+    #sv-board {
+      left: 50%; right: auto; top: var(--sv-safe-t); bottom: auto;
+      transform: translateX(-50%);
+      width: min(640px, calc(100vw - 24px));
+      height: var(--sv-modal-h); max-height: var(--sv-modal-h);
+    }
+    #sv-board-list { flex: 1 1 auto; min-height: 64px; }
+    #sv-board-form { max-height: none; overflow: visible; }
+
+    /* 流浪商販交易彈窗 */
+    #sv-trade {
+      width: min(420px, calc(100vw - 24px));
+      max-height: calc(100dvh - var(--sv-safe-t) - var(--sv-safe-b) - 8px);
+      overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    }
+
+    /* 片頭／創角／英雄卡：矮橫屏可捲，開始列貼底 */
+    .title-card { max-height: calc(100dvh - 16px); overflow-y: auto; box-sizing: border-box; }
+    .title-card.create, .title-card.heroes {
+      width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 16px) !important;
+      padding: 14px 20px 16px; gap: 10px;
+    }
+    .title-card.create .pair { bottom: -16px; }
+
+    /* 放置工具列：底部中央偏右，避開左搖桿 */
+    #sv-placebar {
+      left: 50%; right: auto; transform: translateX(-50%);
+      bottom: calc(var(--sv-safe-b) + 8px);
+      width: min(580px, calc(100vw - 292px)); min-width: 340px;
+    }
+    html body.sv-placing #sv-statusline { width: 292px; }
+  }
+
+  @media (orientation: landscape) and (max-height: 430px) {
+    .title-card { padding: 12px 36px 14px; }
+    .title-card h1 { font-size: 46px; }
+    .title-card .tag { margin: 0 0 10px; font-size: 19px; }
+    .title-card .keys { margin-top: 10px; }
+    html body #guide p { font-size: 15px; }
+  }
+
+  /* 語言切換列（主畫面／設定／選單） */
+  .sv-lang-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .sv-lang-row button {
+    flex: 1 1 40%; min-height: 44px; padding: 6px 8px; font-size: 15px;
+    border: 1.5px solid var(--pen,#623c1e); border-radius: 10px;
+    background: #fffaf0; color: #3d2c1c; touch-action: manipulation;
+    white-space: normal; line-height: 1.15; overflow-wrap: anywhere;
+  }
+  .sv-lang-row button.on { background: #ffe9a8; font-weight: 700; }
+  .sv-lang-row button:active { transform: scale(.96); }
+  #sv-lang-title { justify-content: center; }
+  html[lang="en"] #sv-hotitems button, html[lang="id"] #sv-hotitems button {
+    font-size: 11px; line-height: 1.05; overflow-wrap: anywhere; padding: 2px 1px;
+  }
+  html[lang="en"] #sv-toggles button, html[lang="id"] #sv-toggles button {
+    font-size: 13px; overflow-wrap: anywhere;
+  }
+  #sv-lang-settings-wrap { margin-bottom: 10px; }
+
+  /* 省電模式設定列 */
+  #sv-power-row { margin-bottom: 10px; }
+  #sv-power-row .sv-power-hint { font-size: 14px; line-height: 1.45; margin: 4px 0 8px; }
+  #sv-power-row .sv-power-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  #sv-power-row .sv-power-btns button {
+    flex: 1 1 30%; min-height: 44px; padding: 6px 10px; font-size: 16px;
+    border: 1.5px solid var(--pen,#623c1e); border-radius: 10px;
+    background: #fffaf0; color: #3d2c1c; touch-action: manipulation;
+  }
+  #sv-power-row .sv-power-btns button.on { background: #ffe9a8; font-weight: 700; }
+  #sv-power-row .sv-power-btns button:active { transform: scale(.96); }
+  #sv-power-stats { font-size: 13.5px; margin: 8px 0 0; }
+
+  /* 關閉／排序鍵：足夠觸控面積、最高層級、pointer-events:auto、按下即時回饋 */
+  #panels .panel header, #panels .overlay > header {
+    position: relative; z-index: 6; background: var(--paper,#f1ebdc);
+  }
+  #panels .panel .x, #panels .overlay .x,
+  #panels .head-actions .btn, #sv-close, #sv-board-close, #sv-board-refresh,
+  #sv-trade-close, #sv-panel-switch button {
+    min-width: 44px; min-height: 44px; pointer-events: auto !important;
+    position: relative; z-index: 7; touch-action: manipulation;
+  }
+  #panels .panel .x, #panels .overlay .x { width: 44px !important; height: 44px !important; font-size: 24px; }
+  #panels .head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+  #panels .head-actions .btn { padding: 6px 14px; }
+  #panels .panel .x:active, #panels .overlay .x:active,
+  #panels .head-actions .btn:active, #sv-close:active,
+  #sv-board-close:active, #sv-board-refresh:active, #sv-trade-close:active,
+  #sv-panel-switch button:active {
+    transform: scale(.92); background: #ffe9a8; filter: brightness(1.06);
+  }
+  #panels { pointer-events: none; }
+  #panels > * { pointer-events: auto; }
+  #panels .sv-panel-hidden { display: none !important; pointer-events: none !important; }
+  #sv-panel-switch { z-index: 95; pointer-events: auto; }
+  #sv-panel-switch[hidden] { display: none !important; pointer-events: none !important; }
+  #sv-close { z-index: 96; height: 44px; position: fixed !important; }
+  #sv-board-close, #sv-board-refresh { height: 44px; }
+  #sv-board { z-index: 94; }
+  #sv-board-mask { z-index: 93; }
+  /* 手機面板 zoom 歸一：文字縮放設定不可令面板溢出視窗／切換列遮內容 */
+  @media (orientation: portrait),
+         (orientation: landscape) and (max-height: 500px) {
+    #panels .panel, #panels .overlay, .confirm, .tooltip { zoom: 1 !important; }
+  }
+
+  @media (orientation: portrait) {
+    /* 抽屜標題列固定、關閉鍵不遮內容 */
+    html body.touch.sv-drawer-bag #survival,
+    html body.touch.sv-drawer-craft #survival {
+      display: flex !important; flex-direction: column; gap: 6px;
+      transform: none; padding: 0 12px calc(24px + var(--sv-safe-b));
+      scroll-padding-top: 56px; scroll-padding-bottom: 32px;
+    }
+    html body.touch.sv-drawer-bag #sv-close,
+    html body.touch.sv-drawer-craft #sv-close {
+      top: calc(var(--sv-safe-t) + 4px) !important; left: auto !important;
+      right: 16px !important; bottom: auto !important; transform: none !important;
+    }
+    html body.touch #survival .sv-recipe { grid-template-columns: 80px minmax(0, 1fr) 58px; max-height: none; overflow: visible; }
+    html body.touch #survival .sv-chest .sv-recipe { grid-template-columns: 64px minmax(0, 1fr) 54px 54px; }
+    html body.touch #survival .sv-rcost { font-size: 12.5px; }
+    /* 設定／技能樹直屏：分頁列橫排，內容獨立捲動 */
+    #panels .settings-layout {
+      flex: 1 1 auto; min-height: 0; grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 10px 14px 12px;
+    }
+    #panels .settings-layout .tabs { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+    #panels .settings-layout .tab { min-height: 38px; padding: 4px 12px 6px; font-size: 15.5px; }
+    #panels .settings-body { min-height: 0; overflow-y: auto !important; touch-action: pan-y; }
+    #panels .tree-layout { flex: 1 1 auto; min-height: 0; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+    #panels .branches { min-height: 0; overflow-y: auto !important; touch-action: pan-y; }
+    #panels .detail { max-height: 38dvh; overflow-y: auto !important; touch-action: pan-y; }
+    .confirm { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box; }
+
+    /* 直屏放置：工具列貼底，搖桿上移避開，其餘控制隱藏 */
+    #sv-placebar {
+      left: 8px; right: 8px; transform: none;
+      bottom: calc(var(--sv-safe-b) + 8px);
+    }
+    #sv-placebar button { padding: 4px 10px; font-size: 15px; }
+    body.sv-placing #sv-statusline, body.sv-placing #menu,
+    body.sv-placing #sv-toggles, body.sv-placing #sv-board-open {
+      display: none !important; pointer-events: none !important;
+    }
+    html body.touch.sv-placing #stick { bottom: calc(var(--sv-safe-b) + 72px); }
+  }
 </style>
 </head>
 <body class="titled">
