@@ -1145,6 +1145,17 @@
       padding-bottom: 28px !important;
     }
   }
+
+  /* ===== 片頭大字「筆繪荒野」：較淺柔和色，配合手繪紙張背景 =====
+     原色深綠 #3f7a45 + 深棕描邊 #623c1e；改為淺鼠尾草綠斜紋填色
+     #5f8f62（對紙底 #f1ebdc 對比約 3.2:1，大字仍清楚）+ 淺暖棕描邊
+     #9a7350（約 3.6:1），描邊略收幼。只影響標題 h1，其他介面不變。 */
+  #title .title-card h1 {
+    -webkit-text-stroke: 1.6px #9a7350;
+    background: repeating-linear-gradient(118deg, #5f8f62 0 2.6px, rgba(95, 143, 98, .45) 2.6px 3.8px);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
 </style>
 </head>
 <body class="titled">
