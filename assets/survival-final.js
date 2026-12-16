@@ -905,9 +905,9 @@
     if (!inside) {
       var e = ensureEntrance(g, st);
       var ed = Math.hypot(e.x - p.x, e.z - p.z);
-      if (ed < 85) {
+      if (ed < 22) {
         marks.push({ x: e.x, z: e.z, label: "墨窟入口", cls: "portal" });
-        if (g.fx && ed < 46) {
+        if (g.fx && ed < 22) {
           g.fx.spawn("ring", e.x, g.world.surface(e.x, e.z) + 0.08, e.z,
             { size: 2.1, life: 0.35, color: 0x6a5f9e, ground: true, alpha: 0.9 });
           g.fx.light(e.x, g.world.surface(e.x, e.z) + 1.4, e.z, 9, 0.22);
@@ -928,17 +928,21 @@
         if (pts.mineral && (st.dungeon.mineralCd["ink-cave"] || 0) <= p.char.played) {
           candidates.push({ type: "finalMineral", label: "採集・稀有礦點", x: pts.mineral.x, z: pts.mineral.z, mark: "稀有礦點", cls: "glow" });
         }
-        candidates.forEach(function (c) {
+        window.__svDungeonChest = pts.chest
+            ? { x: pts.chest.x, z: pts.chest.z, available: st.dungeon.chestDay !== st.days,
+                _openAt: (window.__svDungeonChest || {})._openAt || 0 }
+            : null;
+          window.__svDungeonMineral = pts.mineral
+            ? { x: pts.mineral.x, z: pts.mineral.z,
+                available: (st.dungeon.mineralCd["ink-cave"] || 0) <= p.char.played }
+            : null;
+          candidates.forEach(function (c) {
           var d = Math.hypot(c.x - p.x, c.z - p.z);
-          if (d < 70) marks.push({ x: c.x, z: c.z, label: c.mark, cls: c.cls });
+          if (d < 22) marks.push({ x: c.x, z: c.z, label: c.mark, cls: c.cls });
           if (d < 4.2 && (!finalNear || d < finalNear.dist)) {
             finalNear = Object.assign({}, c, { dist: d });
           }
-          if (g.fx && d < 42) {
-            g.fx.spawn("ring", c.x, g.world.surface(c.x, c.z) + 0.08, c.z,
-              { size: 1.35, life: 0.35, color: c.type === "finalChest" ? 0xf4be3e : 0x9a7ab8,
-                ground: true, alpha: 0.9 });
-          }
+          /* 墨窟寶箱／礦點已有實物模型，不再噴地面圓圈 */
         });
       }
     }

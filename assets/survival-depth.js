@@ -716,16 +716,9 @@
         }
       }
       if (b.type === "lighthouse" && g.world === g.overworld && Math.hypot(b.x - p.x, b.z - p.z) < 46 && g.fx) {
-        g.fx.light(b.x, g.world.surface(b.x, b.z) + 3.2, b.z, 18, 0.32);
-        g.fx.spawn("ring", b.x, g.world.surface(b.x, b.z) + 0.08, b.z,
-          { size: 3.2, life: 0.35, color: 0xf4be3e, ground: true, alpha: 0.8 });
+        g.fx.light(b.x, g.world.surface(b.x, b.z) + 3.6, b.z, 18, 0.32);
       }
-      if (BALANCE.buildings[b.type] && g.world === g.overworld && Math.hypot(b.x - p.x, b.z - p.z) < 46 && g.fx) {
-        var colors = { dryingRack: 0x8fbf5a, charcoalKiln: 0x4a2e18, spikeTrap: 0xd64634,
-          lighthouse: 0xf4be3e, pantry: 0x4f86b4, signpost: 0x623c1e };
-        g.fx.spawn("ring", b.x, g.world.surface(b.x, b.z) + 0.07, b.z,
-          { size: b.type === "lighthouse" ? 2.2 : 1.15, life: 0.35, color: colors[b.type], ground: true, alpha: 0.9 });
-      }
+      /* 建築實物由 survival-buildings.js 繪製，不再噴地面圓圈 */
     });
 
     /* 陷阱減速以位置回拉模擬，不改敵人 AI。 */
@@ -737,23 +730,8 @@
       m._svPrevX = m.x; m._svPrevZ = m.z;
     });
 
-    /* 新建築標記與狀態。 */
-    if (g.camera && g.world && g.world === g.overworld) {
-      var depthHtml = (st.buildings || []).filter(function (b) {
-        return BALANCE.buildings[b.type] && Math.hypot(b.x - p.x, b.z - p.z) < 65;
-      }).map(function (b) {
-        var y = g.world.surface(b.x, b.z) + 1.25;
-        var pr = g.camera.project(b.x, y, b.z);
-        if (!pr || pr.x < 0.02 || pr.x > 0.98 || pr.y < 0.04 || pr.y > 0.96) return "";
-        var label = b.type === "signpost" ? "路標・" + (b.state.label || "基地") :
-          sv.bName(b.type) + "・" + statusText(b);
-        return '<div class="sv-marker" style="left:' + (pr.x * innerWidth).toFixed(0) + "px;top:" +
-          (pr.y * innerHeight).toFixed(0) + 'px">' + label + "</div>";
-      }).join("");
-      if (markers._html !== depthHtml) { markers.innerHTML = depthHtml; markers._html = depthHtml; }
-    } else if (markers.innerHTML) {
-      markers.innerHTML = ""; markers._html = "";
-    }
+    /* 建築標籤改由 survival-buildings.js 近距離顯示，不再常駐 */
+    if (markers.innerHTML) { markers.innerHTML = ""; markers._html = ""; }
 
     injectPanel(g);
     saveT -= dt;

@@ -178,15 +178,16 @@
       if (zoneOf(x, z) !== zone) continue;
       if (!g.world.walkable(x, z) || g.world.waterDepth(x, z) > 0.05) continue;
       var key = kind + ":" + gx + "," + gz;
-      if ((st.nodeCd[key] || 0) > p.char.played) continue;
       if (Math.hypot(x - p.x, z - p.z) > 70) continue;
-      state.nodes.push({ kind: kind, label: label, x: x, z: z, key: key });
+      state.nodes.push({ kind: kind, label: label, x: x, z: z, key: key,
+        depleted: (st.nodeCd[key] || 0) > p.char.played });
     }
     if (zone === "swamp") {
       var fx = Math.round(p.x / 34) * 34 + 9, fz = Math.round(p.z / 34) * 34 - 7;
       var fkey = "fish:" + Math.round(fx) + "," + Math.round(fz);
-      if ((st.nodeCd[fkey] || 0) <= p.char.played && zoneOf(fx, fz) === "swamp") {
-        state.nodes.push({ kind: "fish", label: "鮮魚", x: fx, z: fz, key: fkey });
+      if (zoneOf(fx, fz) === "swamp") {
+        state.nodes.push({ kind: "fish", label: "鮮魚", x: fx, z: fz, key: fkey,
+          depleted: (st.nodeCd[fkey] || 0) > p.char.played });
       }
     }
   }
@@ -215,8 +216,17 @@
       st.fish += 1;
       sv.say("拾取鮮魚 ×1（現有 " + st.fish + "），食用回復 25 飽食。");
     }
-    state.nodes = state.nodes.filter(function (n) { return n.key !== node.key; });
-    state.nodeCacheKey = null;
+    node.depleted = true;
+    if (g.fx) {
+      var ny = g.world.surface(node.x, node.z);
+      g.fx.sparkle(node.x, ny + 0.7, node.z,
+        node.kind === "gold" ? 0x9a8a7a : node.kind === "mushroom" ? 0x7fd8c8 : 0x8fbf5a, 16);
+      if (g.fx.spawn) for (var di = 0; di < 8; di++)
+        g.fx.spawn("spark", node.x + (Math.random() - 0.5) * 0.8, ny + 0.5 + Math.random() * 0.5,
+          node.z + (Math.random() - 0.5) * 0.8,
+          { size: 0.16, life: 0.7, color: 0x8a6a4a, vy: 1.4, vx: (Math.random() - 0.5) * 2.4,
+            vz: (Math.random() - 0.5) * 2.4, drag: 1.4 });
+    }
     state.nearExt = null; window.__svNearExt = null;
     g.fx.sparkle(node.x, g.world.surface(node.x, node.z) + 0.8, node.z, 0xf4be3e, 8);
     g.save();
@@ -473,25 +483,30 @@
     /* 節點與奇遇標記、最近擴充互動目標 */
     refreshNodes(g, st, zone);
     var marks = [];
+    window.__svNodes = state.nodes;
     state.nodes.forEach(function (n) {
-      marks.push({ x: n.x, z: n.z, label: n.label, cls: n.kind === "mushroom" ? "glow" : "" });
-      if (n.kind === "mushroom") g.fx.light(n.x, g.world.surface(n.x, n.z) + 0.8, n.z, 5, 0.12);
+      if (!n.depleted && Math.hypot(n.x - p.x, n.z - p.z) < 14)
+        marks.push({ x: n.x, z: n.z, label: n.label, cls: n.kind === "mushroom" ? "glow" : "" });
+      if (n.kind === "mushroom" && !n.depleted) g.fx.light(n.x, g.world.surface(n.x, n.z) + 0.8, n.z, 5, 0.12);
     });
-    if (state.illusion) marks.push({ x: state.illusion.x, z: state.illusion.z, label: "墨跡幻象", cls: "illusion" });
-    if (state.merchant) marks.push({ x: state.merchant.x, z: state.merchant.z, label: "流浪商販", cls: "npc" });
+    if (state.illusion && Math.hypot(state.illusion.x - p.x, state.illusion.z - p.z) < 20)
+      marks.push({ x: state.illusion.x, z: state.illusion.z, label: "墨跡幻象", cls: "illusion" });
+    if (state.merchant && Math.hypot(state.merchant.x - p.x, state.merchant.z - p.z) < 20)
+      marks.push({ x: state.merchant.x, z: state.merchant.z, label: "流浪商販", cls: "npc" });
     st.suspChests.forEach(function (c) {
-      if (!c.opened && Math.hypot(c.x - p.x, c.z - p.z) < 65) marks.push({ x: c.x, z: c.z, label: "可疑廢棄寶箱", cls: "chest" });
+      if (!c.opened && Math.hypot(c.x - p.x, c.z - p.z) < 20) marks.push({ x: c.x, z: c.z, label: "可疑廢棄寶箱", cls: "chest" });
     });
-    if (Math.hypot(st.portal.x - p.x, st.portal.z - p.z) < 65) {
+    if (Math.hypot(st.portal.x - p.x, st.portal.z - p.z) < 20) {
       marks.push({ x: st.portal.x, z: st.portal.z, label: st.portalOn ? "遠古傳送石（已啟動）" : "遠古傳送石", cls: "portal" });
     }
-    if (Math.hypot(p.x, p.z) < 65) marks.push({ x: 0, z: 0, label: "起點傳送陣", cls: "portal" });
+    if (Math.hypot(p.x, p.z) < 20) marks.push({ x: 0, z: 0, label: "起點傳送陣", cls: "portal" });
     var marksHtml = markerHtml(g, marks);
     if (markers._html !== marksHtml) { markers.innerHTML = marksHtml; markers._html = marksHtml; }
 
     state.nearExt = null;
     var best = 4.2;
     state.nodes.forEach(function (n) {
+      if (n.depleted) return;
       var d = Math.hypot(n.x - p.x, n.z - p.z);
       if (d < best) { best = d; state.nearExt = { type: "node", label: "採集・" + n.label, node: n }; }
     });
