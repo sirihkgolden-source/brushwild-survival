@@ -918,6 +918,217 @@
       overscroll-behavior: contain; touch-action: pan-y;
     }
   }
+
+  /* ===== 2026-12-16 控制被擋修復：底部明確分區，畫布讓位 =====
+     直屏由下而上固定分區（不隨可用高度壓縮）：
+     控制區 112px（搖桿＋技能兩列）→ 間距 8 → 功能列 38px
+     → 間距 6 → 狀態列 54px → 間距 6 → 畫布。
+     畫布高度 = 100dvh − 232px − safe-area，控制永不重疊。 */
+  :root {
+    --sv-safe-b: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    --sv-safe-t: max(env(safe-area-inset-top, 0px), 8px);
+  }
+  @media (orientation: portrait) {
+    :root {
+      --sv-deck-h: calc(232px + var(--sv-safe-b));
+      --sv-canvas-h: calc(100dvh - var(--sv-deck-h));
+      --sv-below-h: var(--sv-deck-h);
+    }
+    html body.touch:not(.titled) {
+      --view-h: var(--sv-canvas-h);
+      --below: calc(var(--sv-canvas-h) + 60px);
+    }
+    /* 狀態列一列：採集／進食在列內，不外浮 */
+    html body.touch.sv-playing #sv-statusline {
+      left: 8px; right: 8px; top: auto;
+      bottom: calc(var(--sv-safe-b) + 172px);
+      height: 54px; gap: 8px; padding: 4px 7px 5px 10px; z-index: 6;
+    }
+    .sv-sl-place { font-size: 12px; }
+    .sv-sl-bars { grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 2px 6px; }
+    .sv-sl-meter { font-size: 11.5px; }
+    .sv-sl-meter b { font-size: 10.5px; }
+    #sv-quick { width: 56px; min-height: 42px; font-size: 13px; }
+    #sv-eat { width: 42px; min-height: 42px; font-size: 13.5px; }
+    /* 功能列一列：原版五掣＋生存背包／合成＋留言版，間距至少 8px */
+    html body.touch #menu {
+      left: 8px; right: auto; top: auto;
+      bottom: calc(var(--sv-safe-b) + 128px);
+      gap: 8px; z-index: 6;
+    }
+    html body.touch #menu button { width: 32px; height: 38px; }
+    html body.touch #menu button svg, html body.touch #menu button .ico { width: 20px; height: 20px; }
+    html body.touch #menu button.alert:after { right: -2px; top: -2px; }
+    html body.touch.sv-playing #sv-toggles {
+      left: auto; right: 70px; top: auto;
+      bottom: calc(var(--sv-safe-b) + 128px);
+      gap: 8px; z-index: 6;
+    }
+    #sv-toggles button { width: 44px; height: 38px; font-size: 13px; }
+    body.sv-playing #sv-board-open {
+      left: auto; right: 8px; top: auto;
+      bottom: calc(var(--sv-safe-b) + 128px);
+      width: 54px; height: 38px; min-height: 38px;
+      padding: 1px 2px; font-size: 13.5px; line-height: 1.05; white-space: nowrap;
+    }
+    /* 控制區：左搖桿、右技能兩列，全部完整露出 */
+    html body.touch #stick {
+      left: 0; bottom: var(--sv-safe-b);
+      width: 124px; height: 120px; z-index: 1;
+    }
+    html body.touch #stick .base {
+      width: 96px; height: 96px; left: 14px; top: auto; bottom: 16px;
+    }
+    html body.touch #stick .nub { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+    html body.touch #hotbar { right: 0; bottom: 0; width: 0; height: 0; padding: 0; z-index: 5; }
+    html body.touch #hotbar .slot { position: absolute; width: 40px; height: 40px; }
+    html body.touch #hotbar .slot.act {
+      right: 8px; bottom: calc(var(--sv-safe-b) + 8px); width: 64px; height: 64px; }
+    html body.touch #hotbar .slot.d1 {
+      right: 80px; bottom: calc(var(--sv-safe-b) + 8px); width: 46px; height: 46px; }
+    html body.touch #hotbar .slot.s0 {
+      right: 134px; bottom: calc(var(--sv-safe-b) + 8px); width: 46px; height: 46px; }
+    html body.touch #hotbar .slot.s1 {
+      right: 188px; bottom: calc(var(--sv-safe-b) + 8px); width: 46px; height: 46px; }
+    html body.touch #hotbar .slot.d0 {
+      right: 8px; bottom: calc(var(--sv-safe-b) + 80px); width: 40px; height: 40px; }
+    html body.touch #hotbar .slot.s2 { right: 56px; bottom: calc(var(--sv-safe-b) + 80px); }
+    html body.touch #hotbar .slot.s3 { right: 104px; bottom: calc(var(--sv-safe-b) + 80px); }
+    html body.touch #hotbar .slot.next {
+      right: 152px; bottom: calc(var(--sv-safe-b) + 80px); width: 40px; height: 40px; }
+    html body.touch #hotbar .slot.s4 { right: 200px; bottom: calc(var(--sv-safe-b) + 80px); }
+    /* 提示放畫布上半安全區，不遮主角與控制 */
+    html body.touch #guide {
+      left: 50%; right: auto; transform: translateX(-50%);
+      top: calc(var(--sv-safe-t) + 88px); bottom: auto;
+      width: max-content; max-width: min(92vw, 360px);
+      z-index: 7; pointer-events: none;
+    }
+    html body.touch #log {
+      left: 8px; right: auto; top: auto;
+      bottom: calc(var(--sv-deck-h) + 52px);
+      max-width: 62vw; max-height: 72px; z-index: 4; pointer-events: none;
+    }
+    html body.touch #prompt {
+      left: 50%; transform: translateX(-50%);
+      top: auto; bottom: calc(var(--sv-deck-h) + 8px);
+      max-width: 92vw; white-space: normal; text-align: center;
+      z-index: 7; pointer-events: auto;
+    }
+    html body.touch #sv-toast { top: calc(var(--sv-safe-t) + 144px); bottom: auto; transform: translateX(-50%); }
+    #sv-warnbar, .sv-warn { top: calc(var(--sv-safe-t) + 88px); }
+    #sv-bossbar { top: calc(var(--sv-safe-t) + 88px); }
+    body:has(#sv-warnbar.show) #guide { top: calc(var(--sv-safe-t) + 148px); }
+    body:has(#sv-bossbar:not([hidden])) #guide { top: calc(var(--sv-safe-t) + 176px); }
+    html body.touch:has(#sv-bossbar:not([hidden])) #sv-toast { top: calc(var(--sv-safe-t) + 240px); }
+    /* 世界名牌（紅藥劑等）上移，不壓主角頭部 */
+    html body.touch .np { margin-top: -16px; }
+    html body.touch.sv-placing:not(.sv-drawer-bag):not(.sv-drawer-craft) #survival {
+      bottom: calc(var(--sv-deck-h) + 8px);
+    }
+  }
+  @media (orientation: portrait) and (min-width: 400px) {
+    html body.touch #menu button { width: 36px; }
+    html body.touch.sv-playing #sv-toggles { right: 74px; }
+    #sv-toggles button { width: 50px; font-size: 13.5px; }
+    body.sv-playing #sv-board-open { width: 58px; }
+  }
+
+  #guide button, #prompt button { pointer-events: auto; }
+
+  /* 橫屏分區：左上狀態、其下功能列、右上地圖／提示、
+     左下搖桿、底部中央快捷欄與採集／進食、右下技能兩列。 */
+  @media (orientation: landscape) {
+    html body.sv-playing #sv-statusline {
+      left: 10px; top: 10px; width: 300px; height: 62px;
+      padding: 5px 10px 6px 12px; z-index: 6;
+    }
+    .sv-sl-place { font-size: 13px; }
+    .sv-sl-bars { grid-template-columns: repeat(3, 1fr); gap: 2px 8px; }
+    .sv-sl-meter { flex-wrap: wrap; gap: 0 3px; font-size: 11.5px; }
+    .sv-sl-meter b { font-size: 10.5px; }
+    .sv-sl-bar { flex-basis: 100%; height: 7px; order: 3; }
+    html body.touch #menu, html body #menu {
+      left: 10px; right: auto; top: 80px; bottom: auto; gap: 8px; z-index: 6;
+    }
+    html body #menu button { width: 40px !important; height: 38px !important; }
+    html body.sv-playing #sv-toggles {
+      left: 250px; right: auto; top: 80px; bottom: auto; gap: 8px; z-index: 6;
+    }
+    #sv-toggles button { width: 66px; height: 38px; font-size: 14px; }
+    body.sv-playing #sv-board-open {
+      left: 398px; right: auto; top: 80px; bottom: auto;
+      width: 104px; height: 38px; min-height: 38px; font-size: 14.5px;
+    }
+    html body #compass { right: 10px; top: 10px; width: 72px !important; z-index: 6; }
+    html body #map-ring { width: 72px !important; height: 72px !important; }
+    html body.touch #target, html body #target { left: 50%; top: 10px; width: 210px; z-index: 5; transform: translateX(-50%); }
+    html body.touch #guide, html body #guide {
+      left: auto; right: 10px; top: 90px; bottom: auto; transform: none;
+      width: min(300px, 38vw); max-width: min(300px, 38vw); z-index: 7; pointer-events: none;
+    }
+    html body.touch #log, html body #log {
+      left: 10px; right: auto; top: 126px; bottom: auto; transform: none; width: auto;
+      max-width: 320px; max-height: 76px; z-index: 4; pointer-events: none;
+    }
+    html body.touch #prompt, html body #prompt {
+      left: 50%; right: auto; transform: translateX(-50%);
+      top: auto; bottom: 108px; max-width: 92vw;
+      white-space: normal; text-align: center; z-index: 7; pointer-events: none;
+    }
+    #sv-warnbar, .sv-warn {
+      left: auto; right: 10px; transform: none; top: 90px;
+      width: min(300px, 38vw); max-width: min(300px, 38vw);
+    }
+    body:has(#sv-warnbar.show) #guide { top: 150px; }
+    #sv-bossbar { top: 126px; width: min(380px, 52vw); }
+    html body.touch #sv-toast, #sv-toast {
+      left: auto; right: 10px; transform: none; top: auto; bottom: 156px;
+      max-width: min(300px, 38vw);
+    }
+    html body.touch #stick, html body #stick {
+      left: 0; bottom: var(--sv-safe-b); width: 128px; height: 124px; z-index: 2;
+    }
+    html body.touch #stick .base, html body #stick .base { width: 96px; height: 96px; left: 16px; top: auto; bottom: 16px; }
+    html body.touch #stick .nub, html body #stick .nub { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+    html body.sv-playing #sv-hotitems {
+      left: 136px; right: auto; transform: none;
+      bottom: calc(var(--sv-safe-b) + 6px); gap: 8px; z-index: 6;
+    }
+    #sv-hotitems button { width: 38px; height: 46px; font-size: 12px; }
+    #sv-hot-craft { width: 46px !important; }
+    html body.sv-playing #sv-quick {
+      left: 136px; right: auto; top: auto;
+      bottom: calc(var(--sv-safe-b) + 60px);
+      width: 150px; min-height: 40px; height: 40px; font-size: 14px; z-index: 7;
+    }
+    html body.sv-playing #sv-eat {
+      left: 294px; right: auto; top: auto;
+      bottom: calc(var(--sv-safe-b) + 60px);
+      width: 96px; min-height: 40px; height: 40px; font-size: 14px; z-index: 7;
+    }
+    #sv-eat b { display: inline; margin-left: 6px; font-size: 13px; }
+    html body #hotbar { position: fixed; right: 0; bottom: 0; width: 0; height: 0; padding: 0; z-index: 5; }
+    html body #hotbar .slot { position: absolute; width: 44px; height: 44px; }
+    html body #hotbar .slot .key { display: none; }
+    html body #hotbar .slot.act {
+      right: 10px; bottom: calc(var(--sv-safe-b) + 10px); width: 68px; height: 68px; }
+    html body #hotbar .slot.d1 {
+      right: 86px; bottom: calc(var(--sv-safe-b) + 10px); width: 48px; height: 48px; }
+    html body #hotbar .slot.s0 {
+      right: 142px; bottom: calc(var(--sv-safe-b) + 10px); width: 48px; height: 48px; }
+    html body #hotbar .slot.s1 {
+      right: 198px; bottom: calc(var(--sv-safe-b) + 10px); width: 48px; height: 48px; }
+    html body #hotbar .slot.d0 { right: 10px; bottom: calc(var(--sv-safe-b) + 86px); }
+    html body #hotbar .slot.s2 { right: 62px; bottom: calc(var(--sv-safe-b) + 86px); }
+    html body #hotbar .slot.s3 { right: 114px; bottom: calc(var(--sv-safe-b) + 86px); }
+    html body #hotbar .slot.next {
+      right: 166px; bottom: calc(var(--sv-safe-b) + 86px); width: 44px; height: 44px; }
+    html body #hotbar .slot.s4 { right: 218px; bottom: calc(var(--sv-safe-b) + 86px); }
+    html body.sv-placing:not(.sv-drawer-bag):not(.sv-drawer-craft) #survival {
+      bottom: 108px;
+    }
+  }
 </style>
 </head>
 <body class="titled">

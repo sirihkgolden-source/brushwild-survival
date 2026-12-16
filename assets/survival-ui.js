@@ -277,7 +277,7 @@
     setBar("sv-bar-food", st.hunger || 0, 100);
     setNum("sv-num-food", String(Math.floor(st.hunger || 0)));
     var foodBar = document.querySelector(".sv-sl-bar.food");
-    if (foodBar) foodBar.classList.toggle("low", (st.hunger || 0) <= 20);
+    if (foodBar) foodBar.classList.toggle("low", (st.hunger || 0) <= 25);
     setBar("sv-bar-sanity", st.sanity === undefined ? 100 : st.sanity, 100);
     setNum("sv-num-sanity", String(Math.floor(st.sanity === undefined ? 100 : st.sanity)));
     var isWinter = season && season.idx === 1, isSummer = season && season.idx === 3;
