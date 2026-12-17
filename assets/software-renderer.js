@@ -453,6 +453,7 @@
             colA: [data[o + 12], data[o + 13], data[o + 14]],
             colB: [data[o + 16], data[o + 17], data[o + 18]],
             colC: [data[o + 20], data[o + 21], data[o + 22]],
+            extra: data[o + 19] || 0,
             night: night, time: frame.time
           };
           (function (inst2) {
@@ -534,6 +535,102 @@
       ctx.closePath();
       ctx.fillStyle = css(inst.colB, shade);
       ctx.fill();
+      /* 四個可選角色輪廓：同 WebGL 精簡人物一致，唔只換色 */
+      if (inst.archetype === "humanoid" || inst.archetype === "cyborg") {
+        var kit = Math.round(inst.extra || 0);
+        var accCol = css(inst.colB, shade), hairCol = css(inst.colC, shade);
+        ctx.lineCap = "round";
+        if (kit === 0) { /* 守望者：馬尾、圍巾、劍盾 */
+          ctx.strokeStyle = hairCol; ctx.lineWidth = Math.max(1.4, w * 0.16);
+          ctx.beginPath();
+          ctx.moveTo(x + headR * 0.5, headY - headR * 0.4);
+          ctx.lineTo(x + w * 0.52, headY + h * 0.16); ctx.stroke();
+          ctx.strokeStyle = accCol; ctx.lineWidth = Math.max(1.6, h * 0.045);
+          ctx.beginPath();
+          ctx.moveTo(x - w * 0.3, torsoTop + h * 0.03);
+          ctx.lineTo(x + w * 0.3, torsoTop + h * 0.03); ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x - w * 0.58, y - h * 0.42 - bob, w * 0.34, 0, Math.PI * 2);
+          ctx.fillStyle = accCol; ctx.fill(); ctx.strokeStyle =
+            "rgba(62,44,26,.62)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.strokeStyle = "#c3c9d4"; ctx.lineWidth = Math.max(1.4, w * 0.11);
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5, y - h * 0.44 - bob);
+          ctx.lineTo(x + w * 0.86, y - h * 0.78 - bob); ctx.stroke();
+        } else if (kit === 2) { /* 燼火術士：兜帽、長袍、法杖寶珠 */
+          ctx.beginPath();
+          ctx.moveTo(x - w * 0.34, torsoTop);
+          ctx.lineTo(x + w * 0.34, torsoTop);
+          ctx.lineTo(x + w * 0.62, y - bob * 0.4);
+          ctx.lineTo(x - w * 0.62, y - bob * 0.4);
+          ctx.closePath(); ctx.fillStyle = css(bodyCol, shade); ctx.fill();
+          ctx.strokeStyle = "rgba(62,44,26,.62)"; ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, headY - headR * 0.15, headR * 1.28, Math.PI, 0);
+          ctx.lineTo(x + headR * 1.28, headY + headR * 0.9);
+          ctx.lineTo(x - headR * 1.28, headY + headR * 0.9);
+          ctx.closePath(); ctx.fillStyle = accCol; ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = "#a97c50"; ctx.lineWidth = Math.max(1.3, w * 0.09);
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.66, y - h * 0.04);
+          ctx.lineTo(x + w * 0.66, y - h * 0.88 - bob); ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x + w * 0.66, y - h * 0.92 - bob,
+            Math.max(2, w * 0.17), 0, Math.PI * 2);
+          ctx.fillStyle = "#ff9a3c"; ctx.fill();
+        } else if (kit === 3) { /* 疾行者：兜帽斗篷、弓、箭袋 */
+          ctx.beginPath();
+          ctx.arc(x, headY - headR * 0.15, headR * 1.24, Math.PI, 0);
+          ctx.lineTo(x + headR * 1.24, headY + headR * 0.8);
+          ctx.lineTo(x - headR * 1.24, headY + headR * 0.8);
+          ctx.closePath(); ctx.fillStyle = accCol; ctx.fill();
+          ctx.strokeStyle = "rgba(62,44,26,.62)"; ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.strokeStyle = "#a97c50"; ctx.lineWidth = Math.max(1.4, w * 0.1);
+          ctx.beginPath();
+          ctx.arc(x - w * 0.72, y - h * 0.48 - bob, h * 0.2, -1.15, 1.15);
+          ctx.stroke();
+          ctx.lineWidth = Math.max(1.6, w * 0.2);
+          ctx.beginPath();
+          ctx.moveTo(x - w * 0.2, torsoTop + h * 0.04);
+          ctx.lineTo(x + w * 0.34, y - h * 0.34 - bob); ctx.stroke();
+        } else if (kit === 4) { /* 生化人：金屬頭、發光面甲、臂炮、核心 */
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(x - headR * 1.15,
+            headY - headR * 1.25, headR * 2.3, headR * 2.4, headR * 0.5);
+          else ctx.rect(x - headR * 1.15, headY - headR * 1.25,
+            headR * 2.3, headR * 2.4);
+          ctx.fillStyle = "#c3c9d4"; ctx.fill();
+          ctx.strokeStyle = "rgba(62,44,26,.62)"; ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = "#59e6f2";
+          ctx.fillRect(x - headR * 0.85, headY - headR * 0.35,
+            headR * 1.7, Math.max(1.6, headR * 0.42));
+          ctx.beginPath();
+          ctx.arc(x, torsoTop + h * 0.16, Math.max(1.8, w * 0.14),
+            0, Math.PI * 2);
+          ctx.fillStyle = "#59e6f2"; ctx.fill();
+          ctx.fillStyle = "#9aa4b4";
+          ctx.fillRect(x + w * 0.42, y - h * 0.52 - bob, w * 0.52,
+            Math.max(2.4, h * 0.11));
+          ctx.beginPath();
+          ctx.arc(x + w * 0.98, y - h * 0.465 - bob,
+            Math.max(1.8, w * 0.13), 0, Math.PI * 2);
+          ctx.fillStyle = "#59e6f2"; ctx.fill();
+          ctx.strokeStyle = "#9aa4b4"; ctx.lineWidth = Math.max(1.1, w * 0.07);
+          ctx.beginPath();
+          ctx.moveTo(x + headR * 0.8, headY - headR * 1.2);
+          ctx.lineTo(x + headR * 1.35, headY - headR * 2.1); ctx.stroke();
+        } else if (kit === 1) { /* 鎮民：寬邊帽 */
+          ctx.beginPath();
+          ctx.ellipse(x, headY - headR * 0.72, headR * 1.9,
+            headR * 0.42, 0, 0, Math.PI * 2);
+          ctx.fillStyle = accCol; ctx.fill();
+          ctx.strokeStyle = "rgba(62,44,26,.62)"; ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
       /* 朝向小三角 */
       var dirX = Math.sin(inst.yaw || 0), dirZ = Math.cos(inst.yaw || 0);
       ctx.beginPath();

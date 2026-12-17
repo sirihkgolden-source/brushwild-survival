@@ -1615,6 +1615,66 @@
     font-family: "PingFang TC", "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
   }
   #sv-boot { transition: opacity .35s ease; }
+  /* 語言選擇係開啟後第一個畫面：揀完之前主選單唔顯示、唔可撳，
+     避免先閃主選單再跳語言頁。 */
+  body:not(.sv-lang-chosen) #sv-boot { display: none; }
+  /* 創角四角色預覽：完整顯示唔裁切，選中狀態一眼睇得出 */
+  .class-art { object-fit: contain; background: #f4ecd8; }
+  .class-card.on { outline: 3px solid #b98a3e; outline-offset: 1px; }
+  .class-card.on::after {
+    content: "✓"; position: absolute; top: 6px; left: 6px; z-index: 1;
+    width: 26px; height: 26px; display: grid; place-items: center;
+    border-radius: 50%; background: #ffe9a8; color: #4a2e18;
+    border: 1.8px solid #623c1e; font-size: 16px; font-weight: 700;
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .classes { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    .class-card { padding: 8px 10px 10px; }
+    .class-card strong { font-size: 18px; }
+  }
+  #sv-lang-gate {
+    position: fixed; inset: 0; z-index: 130; display: grid; place-items: center;
+    padding: max(env(safe-area-inset-top, 0px), 16px) 16px
+      max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 16px);
+    box-sizing: border-box; background: #e8e2d4; color: #4a2e18;
+    font-family: "PingFang TC", "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+  }
+  .sv-lang-gate-card {
+    width: min(440px, 100%); box-sizing: border-box; text-align: center;
+    max-height: 100%; overflow-y: auto;
+    padding: 26px 24px 22px; background: #f1ebdc;
+    border: 1.8px solid #623c1e; border-radius: 14px;
+    box-shadow: 3px 5px rgba(98,60,30,.18);
+  }
+  .sv-lang-gate-card h1 {
+    margin: 0 0 6px; font-size: 38px; line-height: 1.15; font-weight: 700;
+    font-family: Alegreya, "PingFang TC", "PingFang HK", "Microsoft JhengHei", serif;
+  }
+  .sv-lang-gate-prompt { margin: 0 0 16px; font-size: 16px; line-height: 1.5; color: #5a4632; }
+  .sv-lang-gate-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .sv-lang-gate-actions button {
+    min-height: 68px; padding: 10px 16px; text-align: left;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: #fffaf0; color: #4a2e18; border: 1.8px solid #623c1e;
+    border-radius: 12px; touch-action: manipulation; cursor: pointer;
+    font-family: inherit;
+  }
+  .sv-lang-gate-actions button:active { transform: scale(.98); }
+  .sv-lang-gate-actions button.on {
+    background: #ffe9a8; border-width: 2.6px; font-weight: 700;
+  }
+  .sv-lang-gate-name { font-size: 23px; line-height: 1.2; }
+  .sv-lang-gate-sub { display: block; font-size: 14px; font-weight: 400; color: #7a5f48; margin-top: 2px; }
+  .sv-lang-gate-check { font-size: 24px; line-height: 1; visibility: hidden; }
+  .sv-lang-gate-actions button.on .sv-lang-gate-check { visibility: visible; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .sv-lang-gate-card { width: min(640px, 100%); padding: 16px 22px 14px; }
+    .sv-lang-gate-card h1 { font-size: 30px; }
+    .sv-lang-gate-prompt { margin-bottom: 10px; font-size: 15px; }
+    .sv-lang-gate-actions { grid-template-columns: 1fr 1fr; }
+    .sv-lang-gate-actions button { min-height: 60px; }
+    .sv-lang-gate-name { font-size: 20px; }
+  }
   #sv-boot.done { opacity: 0; pointer-events: none; }
   #sv-context-lost { z-index: 200; background: rgba(232,226,212,.96); }
   #sv-context-lost[hidden] { display: none; }
@@ -1687,6 +1747,62 @@
 <div id="fatal" hidden>
   <div class="plate"><h2>筆繪荒野無法啟動</h2><p></p></div>
 </div>
+<!-- 語言選擇：每次開啟嘅第一個畫面，喺標題／主選單／創角之前。
+     靜態 HTML 即時顯示，唔等任何模組；揀完保存並入主選單。 -->
+<div id="sv-lang-gate" role="dialog" aria-modal="true" aria-label="選擇語言 / 选择语言 / Choose language / Pilih bahasa" data-i18n-skip="1">
+  <div class="sv-lang-gate-card">
+    <h1>筆繪荒野</h1>
+    <p class="sv-boot-credit">生存改作與企劃：Siri Golden</p>
+    <p class="sv-lang-gate-prompt">選擇語言 · 选择语言 · Choose language · Pilih bahasa</p>
+    <div class="sv-lang-gate-actions" role="group" aria-label="Language">
+      <button type="button" data-lang="zh-TW" aria-pressed="false"><span><span class="sv-lang-gate-name">繁體中文</span><span class="sv-lang-gate-sub">遊戲語言</span></span><span class="sv-lang-gate-check" aria-hidden="true">✓</span></button>
+      <button type="button" data-lang="zh-CN" aria-pressed="false"><span><span class="sv-lang-gate-name">简体中文</span><span class="sv-lang-gate-sub">游戏语言</span></span><span class="sv-lang-gate-check" aria-hidden="true">✓</span></button>
+      <button type="button" data-lang="en" aria-pressed="false"><span><span class="sv-lang-gate-name">English</span><span class="sv-lang-gate-sub">Game language</span></span><span class="sv-lang-gate-check" aria-hidden="true">✓</span></button>
+      <button type="button" data-lang="id" aria-pressed="false"><span><span class="sv-lang-gate-name">Bahasa Indonesia</span><span class="sv-lang-gate-sub">Bahasa permainan</span></span><span class="sv-lang-gate-check" aria-hidden="true">✓</span></button>
+    </div>
+  </div>
+</div>
+<script>
+/* 語言閘：緊貼語言頁之後執行，首次繪製前預選已保存語言；
+   揀完即保存、顯示主選單，並通知主載入器套用該語言。 */
+(function () {
+  "use strict";
+  var LANGS = ["zh-TW", "zh-CN", "en", "id"];
+  var saved = "zh-TW";
+  try {
+    var v = window.localStorage.getItem("brushwild.lang.v1");
+    if (LANGS.indexOf(v) >= 0) saved = v;
+  } catch (e) { /* 私密模式預選繁體 */ }
+  var gate = document.getElementById("sv-lang-gate");
+  var buttons = gate.querySelectorAll("button[data-lang]");
+  function mark(lang) {
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute("data-lang") === lang;
+      buttons[i].classList.toggle("on", on);
+      buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  mark(saved);
+  window.__svLangPreselected = saved;
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener("click", function () {
+      var lang = this.getAttribute("data-lang");
+      mark(lang);
+      try { window.localStorage.setItem("brushwild.lang.v1", lang); } catch (e) {}
+      document.documentElement.lang =
+        lang === "zh-CN" ? "zh-Hans" : lang === "zh-TW" ? "zh-Hant" : lang;
+      window.__svLangChosen = lang;
+      document.body.classList.add("sv-lang-chosen");
+      if (gate && gate.parentNode) gate.parentNode.removeChild(gate);
+      if (window.__svApplyBootLang) window.__svApplyBootLang(lang);
+      try {
+        window.dispatchEvent(new CustomEvent("sv-lang-chosen",
+          { detail: { lang: lang } }));
+      } catch (e) {}
+    });
+  }
+})();
+</script>
 <!-- 輕量片頭：先以 DOM 顯示，再分段載入遊戲模組，避免冷啟動峰值疊加 -->
 <div id="sv-boot" role="dialog" aria-labelledby="sv-boot-title" aria-live="polite">
   <div class="sv-boot-card">
@@ -1824,8 +1940,8 @@
 
   var lang = "zh-TW";
   try {
-    var savedLang = window.localStorage &&
-      window.localStorage.getItem("brushwild.lang.v1");
+    var savedLang = window.__svLangChosen || (window.localStorage &&
+      window.localStorage.getItem("brushwild.lang.v1"));
     if (["zh-TW", "zh-CN", "en", "id"].indexOf(savedLang) >= 0) lang = savedLang;
   } catch (e) { /* 私密模式用預設繁體 */ }
   var TEXT = {
@@ -2237,6 +2353,35 @@
   document.getElementById("sv-context-safe").textContent = M.ultraReload;
   document.getElementById("sv-context-reload")
     .addEventListener("click", saveThenReload);
+  /* 語言閘揀完後，主選單同復原提示即時換成所選語言；
+     之後全遊戲由 zh-tw.js 按同一保存值翻譯。 */
+  function applyBootLang(next) {
+    if (["zh-TW", "zh-CN", "en", "id"].indexOf(next) < 0) return;
+    lang = next;
+    T = TEXT[lang] || TEXT["zh-TW"];
+    M = MENU_TEXT[lang] || MENU_TEXT["zh-TW"];
+    document.getElementById("sv-boot-credit").textContent = T.credit;
+    startBtn.textContent = savedHero ? M.cont : M.start;
+    newBtn.textContent = M.fresh;
+    menuBtn.textContent = M.menu;
+    safeBtn.textContent = softwareMode ? M.softwareBtn :
+      ultra ? M.ultraReload : safe ? M.ultraSafe : M.safe;
+    if (!startPressed) {
+      statusEl.textContent = softwareMode ? M.softwareReady :
+        ultra ? M.ultraReady : safe ? M.safeReady : M.ready;
+      if (savedHero && savedHero.name)
+        statusEl.textContent += " " + savedHero.name +
+          (savedHero.level ? " Lv." + savedHero.level : "");
+      safeNote.textContent = softwareMode ? M.softwareNote :
+        ultra ? M.ultraNote : safe ? M.safeNote : M.liteNote;
+    }
+    ctxTitle.textContent = T.ctxTitle;
+    ctxText.textContent = T.ctxText;
+    document.getElementById("sv-context-reload").textContent = T.reload;
+    document.getElementById("sv-context-safe").textContent = M.ultraReload;
+  }
+  window.__svApplyBootLang = applyBootLang;
+  if (window.__svLangChosen) applyBootLang(window.__svLangChosen);
   document.getElementById("sv-context-safe")
     .addEventListener("click", function () {
       saveGame();
@@ -2563,6 +2708,14 @@
   });
   newBtn.addEventListener("click", function () { startAction("create"); });
   menuBtn.addEventListener("click", function () { startAction("menu"); });
+  function waitLangChosen() {
+    if (window.__svLangChosen) return Promise.resolve(window.__svLangChosen);
+    return new Promise(function (resolve) {
+      window.addEventListener("sv-lang-chosen", function (ev) {
+        resolve(ev.detail && ev.detail.lang);
+      }, { once: true });
+    });
+  }
   async function bootMenu() {
     stats.stage = "menu";
     stats.menuAt = Math.round(performance.now());
@@ -2570,7 +2723,8 @@
     probeRenderer();
     var resume = params.get("resume");
     if (["continue", "create", "menu"].indexOf(resume) >= 0) {
-      /* 玩家在上次已按開始；先顯示選單，再以 ultra-safe 繼續原動作。 */
+      /* 語言選擇永遠係第一畫面；揀完先以 ultra-safe 繼續原動作。 */
+      await waitLangChosen();
       await yieldMain(650);
       startAction(resume);
     }
