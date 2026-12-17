@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<!-- Brushwild by kevintngo (MIT License, see assets/LICENSE.txt). Survival additions in this build. -->
+<!-- Brushwild by kevintngo (MIT License, see assets/LICENSE.txt). Survival adaptation & planning: Siri Golden. Contact: sirihkgolden@gmail.com. Game introduction: https://sirihkgolden.blogspot.com/p/blog-page.html?m=1 -->
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>筆繪荒野基礎版</title>
-<meta name="description" content="筆繪荒野基礎版：鉛筆手繪開放世界動作 RPG，加入飽食度、四季生態、荒野巨獸、墨窟地牢、進階裝備與營火生存循環。原作 kevintngo，MIT 授權。" />
+<meta name="description" content="筆繪荒野基礎版：鉛筆手繪開放世界動作 RPG，加入飽食度、四季生態、荒野巨獸、墨窟地牢、進階裝備與營火生存循環。生存改作與企劃：Siri Golden。原作 kevintngo，MIT 授權。" />
 <meta name="theme-color" content="#e8e2d4" />
 <link rel="icon" href="assets/static/favicon-32.png" sizes="32x32" type="image/png" />
 <link rel="icon" href="assets/static/favicon.svg" type="image/svg+xml" />
@@ -1476,6 +1476,36 @@
     font-size: 13px; overflow-wrap: anywhere;
   }
   #sv-lang-settings-wrap { margin-bottom: 10px; }
+
+  /* 創作署名（片頭標題下方）與製作名單（設定頁頂部，語言列之下） */
+  .sv-credit-title {
+    text-align: center; margin: -2px 0 12px;
+    font-size: 17px; font-weight: 700; line-height: 1.35;
+    color: #5a4632; letter-spacing: .02em; overflow-wrap: anywhere;
+  }
+  @media (orientation: landscape) and (max-height: 430px) {
+    .sv-credit-title { font-size: 15.5px; margin: -4px 0 8px; }
+  }
+  .sv-credits {
+    margin: 4px 0 14px; padding: 10px 12px;
+    border: 1.4px dashed rgba(98,60,30,.55); border-radius: 12px;
+    background: rgba(255,250,240,.65); color: #3d2c1c;
+  }
+  .sv-credits .label { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .sv-credits p {
+    margin: 3px 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere;
+  }
+  .sv-credits a {
+    color: #8a4b12; text-decoration: underline; text-underline-offset: 2px;
+    overflow-wrap: anywhere; word-break: break-all; padding: 3px 0;
+    touch-action: manipulation;
+  }
+  .sv-credits a:active { color: #b3341f; }
+  @media (orientation: landscape) and (max-height: 430px) {
+    .sv-credits { margin-bottom: 10px; padding: 7px 11px; }
+    .sv-credits .label { font-size: 15px; margin-bottom: 2px; }
+    .sv-credits p { font-size: 14px; line-height: 1.42; margin: 2px 0; }
+  }
 
   /* 省電模式設定列 */
   #sv-power-row { margin-bottom: 10px; }

@@ -1338,6 +1338,121 @@ function langRow(id) {
   });
   return row;
 }
+/* 創作署名與製作名單：片頭標題下方顯示改作署名；設定頁語言列之下
+   完整顯示署名、聯絡電郵、遊戲介紹連結與原作授權。標籤四語同步，
+   Siri Golden、電郵與網址保持原文；data-i18n-skip 避免翻譯層改寫。 */
+var CREDIT = {
+  "zh-TW": {
+    head: "製作名單", by: "生存改作與企劃：Siri Golden",
+    contact: "聯絡：", intro: "遊戲介紹：",
+    orig: "原作《Brushwild》：kevintngo（MIT 授權）",
+    license: "查看完整 MIT 授權文字"
+  },
+  "zh-CN": {
+    head: "制作名单", by: "生存改作与企划：Siri Golden",
+    contact: "联系：", intro: "游戏介绍：",
+    orig: "原作《Brushwild》：kevintngo（MIT 授权）",
+    license: "查看完整 MIT 授权文字"
+  },
+  "en": {
+    head: "Credits", by: "Survival adaptation & planning: Siri Golden",
+    contact: "Contact: ", intro: "Game introduction: ",
+    orig: "Original Brushwild by kevintngo (MIT License)",
+    license: "View the full MIT License text"
+  },
+  "id": {
+    head: "Kredit", by: "Adaptasi survival & perencanaan: Siri Golden",
+    contact: "Kontak: ", intro: "Pengenalan permainan: ",
+    orig: "Brushwild asli oleh kevintngo (Lisensi MIT)",
+    license: "Lihat teks lengkap Lisensi MIT"
+  }
+};
+var CREDIT_EMAIL = "sirihkgolden@gmail.com";
+var CREDIT_INTRO_URL = "https://sirihkgolden.blogspot.com/p/blog-page.html?m=1";
+function creditSpan(key) {
+  var s = document.createElement("span");
+  s.setAttribute("data-credit", key);
+  s.textContent = (CREDIT[lang] || CREDIT["zh-TW"])[key];
+  return s;
+}
+function refreshCredits() {
+  var dict = CREDIT[lang] || CREDIT["zh-TW"];
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-credit]"),
+    function (el) {
+      var key = el.getAttribute("data-credit");
+      if (dict[key] !== undefined && el.textContent !== dict[key])
+        el.textContent = dict[key];
+    });
+}
+function injectCredits() {
+  var titleCard = document.querySelector("#title .title-card");
+  var titleCredit = document.getElementById("sv-credit-title");
+  var tag = titleCard ? titleCard.querySelector(".tag") : null;
+  if (titleCard && tag) {
+    if (!titleCredit) {
+      titleCredit = document.createElement("div");
+      titleCredit.id = "sv-credit-title";
+      titleCredit.className = "sv-credit-title";
+      titleCredit.setAttribute("data-i18n-skip", "1");
+      titleCredit.appendChild(creditSpan("by"));
+    }
+    if (titleCredit.parentNode !== titleCard ||
+        titleCredit.previousSibling !== tag)
+      titleCard.insertBefore(titleCredit, tag.nextSibling);
+  } else if (titleCredit && titleCredit.parentNode) {
+    titleCredit.parentNode.removeChild(titleCredit);
+  }
+  var settingsBody = document.querySelector(".overlay.settings .settings-body");
+  var credits = document.getElementById("sv-credits");
+  if (settingsBody) {
+    if (!credits) {
+      credits = document.createElement("div");
+      credits.id = "sv-credits";
+      credits.className = "sv-credits";
+      credits.setAttribute("data-i18n-skip", "1");
+      var head = document.createElement("div");
+      head.className = "label";
+      head.appendChild(creditSpan("head"));
+      credits.appendChild(head);
+      var byLine = document.createElement("p");
+      byLine.appendChild(creditSpan("by"));
+      credits.appendChild(byLine);
+      var contactLine = document.createElement("p");
+      contactLine.appendChild(creditSpan("contact"));
+      var mail = document.createElement("a");
+      mail.href = "mailto:" + CREDIT_EMAIL;
+      mail.textContent = CREDIT_EMAIL;
+      contactLine.appendChild(mail);
+      credits.appendChild(contactLine);
+      var introLine = document.createElement("p");
+      introLine.appendChild(creditSpan("intro"));
+      var intro = document.createElement("a");
+      intro.href = CREDIT_INTRO_URL;
+      intro.target = "_blank";
+      intro.rel = "noopener noreferrer";
+      intro.textContent = CREDIT_INTRO_URL;
+      introLine.appendChild(intro);
+      credits.appendChild(introLine);
+      var origLine = document.createElement("p");
+      origLine.appendChild(creditSpan("orig"));
+      credits.appendChild(origLine);
+      var licenseLine = document.createElement("p");
+      var license = document.createElement("a");
+      license.href = "assets/LICENSE.txt";
+      license.target = "_blank";
+      license.rel = "noopener noreferrer";
+      license.appendChild(creditSpan("license"));
+      licenseLine.appendChild(license);
+      credits.appendChild(licenseLine);
+    }
+    /* 製作名單置於設定內容最頂（語言列之上），矮橫屏亦完整可見 */
+    if (credits.parentNode !== settingsBody ||
+        credits !== settingsBody.firstChild)
+      settingsBody.insertBefore(credits, settingsBody.firstChild);
+  }
+  refreshCredits();
+}
 function injectLangUI() {
   var titleCard = document.querySelector("#title .title-card");
   if (titleCard && !document.getElementById("sv-lang-title")) {
@@ -1361,9 +1476,11 @@ function injectLangUI() {
   var menu = document.querySelector(".overlay.menu");
   if (menu && !document.getElementById("sv-lang-menu"))
     menu.appendChild(langRow("sv-lang-menu"));
+  injectCredits();
   updateLangUI();
 }
 function updateLangUI() {
+  refreshCredits();
   Array.prototype.forEach.call(
     document.querySelectorAll(".sv-lang-row button[data-lang]"),
     function (btn) {
