@@ -1498,7 +1498,7 @@ if (document.body) {
     scheduled = false;
     /* 手機／安全模式每批少啲，翻譯唔好同冷啟動搶主執行緒 */
     var batch = queue.splice(0, window.__svSafe ? 40 :
-      (window.__svBootCaps && window.__svBootCaps.mobile ? 80 : 160));
+      (window.__svBootCaps && window.__svBootCaps.low && !window.__svBootCaps.userLifted ? 80 : 160));
     batch.forEach(function (n) {
       queued.delete(n);
       if (n.isConnected !== false) walk(n);
@@ -1508,7 +1508,7 @@ if (document.body) {
   function schedule() {
     if (scheduled) return;
     scheduled = true;
-    if (window.__svBootCaps && window.__svBootCaps.mobile)
+    if (window.__svBootCaps && window.__svBootCaps.low && !window.__svBootCaps.userLifted)
       setTimeout(flush, window.__svSafe ? 60 : 30);
     else if (window.queueMicrotask) queueMicrotask(flush);
     else setTimeout(flush, 0);

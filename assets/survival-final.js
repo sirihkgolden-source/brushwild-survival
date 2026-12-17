@@ -1168,15 +1168,15 @@
       saveMs: 8000, panelFps: 8,  titleFps: 10, idleFps: 10 }
   };
   var KEY = "brushwild.power.v1";
-  var mode = "balanced";
-  try {
-    var saved = window.localStorage && window.localStorage.getItem(KEY);
-    if (saved && MODES[saved]) mode = saved;
-  } catch (e) { /* 私密模式讀不到就用預設平衡 */ }
-  var SAFE_CFG = { label: "安全模式", fps: 30, scale: 0.7, quality: "low",
+  /* 所有裝置首次開啟都係安全級啟動；舊存檔入面嘅畫質選擇唔會
+     自動提升負荷，玩家今次入設定主動揀先解除封頂。 */
+  var mode = "safeboot";
+  var SAFE_CFG = { label: "安全級啟動", fps: 30, scale: 0.4, quality: "low",
     steady: true, casters: 6, particle: 0.1, syncMs: 320,
     saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
-  function cfg() { return window.__svSafe ? SAFE_CFG : MODES[mode]; }
+  function cfg() {
+    return (window.__svSafe || !userLifted) ? SAFE_CFG : MODES[mode];
+  }
 
   var patchedGame = null;
   var userLifted = false; /* 玩家今次親自揀省電模式先解除啟動封頂 */
@@ -1207,7 +1207,7 @@
       /* 低負荷預設封頂唔可以俾後載模組覆寫返上去（舊版手機
          DPR 1.5、sceneScale 0.56，抵銷咗啟動封頂）。 */
       var dprCap = window.__svSafe ? 1
-        : (caps && caps.mobile && !userLifted ? caps.dprCap
+        : (caps && caps.low && !userLifted ? caps.dprCap
           : caps && caps.mobile ? 1.5 : 2);
       var dpr = Math.min(window.devicePixelRatio || 1, dprCap) * cfg().scale;
       g.renderer.resize(Math.max(1, Math.round(rect.width)),
@@ -1298,7 +1298,7 @@
     var c = cfg();
     g.settings.fpsCap = effectiveFps(g);
     var bootCaps = window.__svBootCaps;
-    if (bootCaps && bootCaps.mobile && !userLifted && bootCaps.fpsCap)
+    if (bootCaps && bootCaps.low && !userLifted && bootCaps.fpsCap)
       g.settings.fpsCap = Math.min(g.settings.fpsCap, bootCaps.fpsCap);
     g.settings.quality = c.quality; /* 非 auto：停用自動升解析度 */
     g.renderer.quality = c.quality;
@@ -1306,8 +1306,8 @@
     if (g.view)
       g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
     if (!g.renderer.software) {
-      var target = window.__svSafe ? 0.42 : 0.8 * c.scale;
-      if (bootCaps && bootCaps.mobile && !userLifted)
+      var target = window.__svSafe ? 0.28 : 0.8 * c.scale;
+      if (bootCaps && bootCaps.low && !userLifted)
         target = Math.min(target, bootCaps.sceneScale);
       if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
         g.renderer.scale = target;
@@ -1322,6 +1322,24 @@
     if (!MODES[next]) return;
     mode = next;
     userLifted = true;
+    /* 玩家主動揀先同步解除核心啟動封頂（DPR／場景／地形批次）。 */
+    var caps = window.__svBootCaps;
+    if (caps) {
+      caps.userLifted = true;
+      if (next === "quality") {
+        caps.dprCap = 2; caps.renderScale = 1; caps.sceneScale = 0.8;
+        caps.fpsCap = 60; caps.chunkBatch = 2; caps.fillMs = 8;
+        caps.skipWarm = false;
+      } else if (next === "balanced") {
+        caps.dprCap = 1.5; caps.renderScale = 0.7; caps.sceneScale = 0.56;
+        caps.fpsCap = 30; caps.chunkBatch = 1; caps.fillMs = 4;
+        caps.skipWarm = true;
+      } else {
+        caps.dprCap = 1; caps.renderScale = 0.4; caps.sceneScale = 0.32;
+        caps.fpsCap = 30; caps.chunkBatch = 1; caps.fillMs = 3;
+        caps.skipWarm = true;
+      }
+    }
     try { window.localStorage.setItem(KEY, mode); } catch (e) {}
     lastInputAt = performance.now();
     stillSince = performance.now();
@@ -1329,7 +1347,7 @@
     if (announce) {
       var g = window.__game, c = cfg();
       var text = "已切換至「" + c.label + "」：" + c.fps + " FPS、渲染解析度 " +
-        Math.round(c.scale * 100) + "%，介面保持清晰，選擇已保存。";
+        Math.round(c.scale * 100) + "%，介面保持清晰；下次開啟會先以安全級負荷啟動。";
       if (g && g.survival && g.survival.say) g.survival.say(text);
     }
   }
@@ -1343,9 +1361,9 @@
     row.id = "sv-power-row";
     row.innerHTML =
       '<div class="label">省電模式</div>' +
-      '<p class="dim sv-power-hint">平衡省電（預設）：30 FPS、渲染解析度 70%、低畫質繪圖，' +
-      '面板／標題／靜止時再降幀。極致省電：55% 解析度、粒子與陰影再減少。' +
-      '畫質優先：60 FPS、全解析度。介面文字不受影響。' +
+      '<p class="dim sv-power-hint">首次開啟安全級啟動：30 FPS、渲染解析度 40%、低畫質繪圖。' +
+      '玩家主動選擇後，平衡省電為 70% 解析度，畫質優先為 60 FPS、全解析度；' +
+      '極致省電粒子與陰影再減少。介面文字不受影響，下次開啟仍先安全級啟動。' +
       (window.__svSafe ? '目前以安全模式開啟（?safe=1），會維持低解析度與 30 FPS。' : '') +
       '</p>' +
       '<div class="sv-power-btns" role="group" aria-label="省電模式">' +
@@ -1382,8 +1400,10 @@
       cssH: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().height) : null,
       safe: !!window.__svSafe,
       mobile: !!(window.__svBootCaps && window.__svBootCaps.mobile),
+      low: !!(window.__svBootCaps && window.__svBootCaps.low),
+      userLifted: userLifted,
       dprCap: window.__svSafe ? 1 :
-        (window.__svBootCaps && window.__svBootCaps.mobile && !userLifted
+        (window.__svBootCaps && window.__svBootCaps.low && !userLifted
           ? window.__svBootCaps.dprCap
           : window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2),
       deviceDpr: window.devicePixelRatio || 1,
