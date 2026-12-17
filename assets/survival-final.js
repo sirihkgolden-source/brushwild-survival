@@ -1160,10 +1160,10 @@
     quality:  { label: "畫質優先", fps: 60, scale: 1,    quality: "high",
       steady: false, casters: 24, particle: 1,    syncMs: 90,
       saveMs: 0,    panelFps: 20, titleFps: 30, idleFps: 30 },
-    balanced: { label: "平衡省電", fps: 30, scale: 0.75, quality: "high",
+    balanced: { label: "平衡省電", fps: 30, scale: 0.7, quality: "low",
       steady: true,  casters: 14, particle: 0.5,  syncMs: 160,
       saveMs: 4000, panelFps: 10, titleFps: 15, idleFps: 15 },
-    extreme:  { label: "極致省電", fps: 30, scale: 0.6,  quality: "low",
+    extreme:  { label: "極致省電", fps: 30, scale: 0.55, quality: "low",
       steady: true,  casters: 8,  particle: 0.25, syncMs: 280,
       saveMs: 8000, panelFps: 8,  titleFps: 10, idleFps: 10 }
   };
@@ -1173,7 +1173,10 @@
     var saved = window.localStorage && window.localStorage.getItem(KEY);
     if (saved && MODES[saved]) mode = saved;
   } catch (e) { /* 私密模式讀不到就用預設平衡 */ }
-  function cfg() { return MODES[mode]; }
+  var SAFE_CFG = { label: "安全模式", fps: 30, scale: 0.7, quality: "low",
+    steady: true, casters: 6, particle: 0.1, syncMs: 320,
+    saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
+  function cfg() { return window.__svSafe ? SAFE_CFG : MODES[mode]; }
 
   var patchedGame = null;
   var saveTimer = null, lastSaveAt = 0, pendingSave = false;
@@ -1195,10 +1198,13 @@
     if (!g || patchedGame === g) return;
     patchedGame = g;
 
-    /* 渲染解析度：canvas 像素 = CSS × min(DPR,2) × 模式縮放 */
+    /* 渲染解析度：canvas 像素 = CSS × DPR 封頂 × 模式縮放
+       安全模式 DPR<=1、手機 <=1.5、桌面 <=2 */
     g.resize = function () {
       var rect = g.canvas.getBoundingClientRect();
-      var dpr = Math.min(window.devicePixelRatio || 1, 2) * cfg().scale;
+      var caps = window.__svBootCaps;
+      var dprCap = window.__svSafe ? 1 : (caps && caps.mobile ? 1.5 : 2);
+      var dpr = Math.min(window.devicePixelRatio || 1, dprCap) * cfg().scale;
       g.renderer.resize(Math.max(1, Math.round(rect.width)),
         Math.max(1, Math.round(rect.height)), dpr);
     };
@@ -1292,7 +1298,7 @@
     if (g.view)
       g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
     if (!g.renderer.software) {
-      var target = 0.8 * c.scale;
+      var target = window.__svSafe ? 0.42 : 0.8 * c.scale;
       if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
         g.renderer.scale = target;
         forceResize = true;
@@ -1326,9 +1332,11 @@
     row.id = "sv-power-row";
     row.innerHTML =
       '<div class="label">省電模式</div>' +
-      '<p class="dim sv-power-hint">平衡省電（預設）：30 FPS、渲染解析度 75%，' +
-      '面板／標題／靜止時再降幀。極致省電：60% 解析度、粒子與陰影再減少。' +
-      '畫質優先：60 FPS、全解析度。介面文字不受影響。</p>' +
+      '<p class="dim sv-power-hint">平衡省電（預設）：30 FPS、渲染解析度 70%、低畫質繪圖，' +
+      '面板／標題／靜止時再降幀。極致省電：55% 解析度、粒子與陰影再減少。' +
+      '畫質優先：60 FPS、全解析度。介面文字不受影響。' +
+      (window.__svSafe ? '目前以安全模式開啟（?safe=1），會維持低解析度與 30 FPS。' : '') +
+      '</p>' +
       '<div class="sv-power-btns" role="group" aria-label="省電模式">' +
       '<button type="button" data-power="quality">畫質優先</button>' +
       '<button type="button" data-power="balanced">平衡省電</button>' +
@@ -1361,6 +1369,11 @@
       canvasH: g && g.canvas ? g.canvas.height : null,
       cssW: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().width) : null,
       cssH: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().height) : null,
+      safe: !!window.__svSafe,
+      mobile: !!(window.__svBootCaps && window.__svBootCaps.mobile),
+      dprCap: window.__svSafe ? 1 :
+        (window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2),
+      deviceDpr: window.devicePixelRatio || 1,
       renderScale: cfg().scale,
       sceneScale: g && g.renderer ? g.renderer.scale : null,
       quality: g && g.renderer ? g.renderer.quality : null,
