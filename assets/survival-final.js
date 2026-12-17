@@ -1179,6 +1179,7 @@
   function cfg() { return window.__svSafe ? SAFE_CFG : MODES[mode]; }
 
   var patchedGame = null;
+  var userLifted = false; /* 玩家今次親自揀省電模式先解除啟動封頂 */
   var saveTimer = null, lastSaveAt = 0, pendingSave = false;
   var lastInputAt = performance.now();
   var stillSince = performance.now(), lastPos = null;
@@ -1203,7 +1204,11 @@
     g.resize = function () {
       var rect = g.canvas.getBoundingClientRect();
       var caps = window.__svBootCaps;
-      var dprCap = window.__svSafe ? 1 : (caps && caps.mobile ? 1.5 : 2);
+      /* 低負荷預設封頂唔可以俾後載模組覆寫返上去（舊版手機
+         DPR 1.5、sceneScale 0.56，抵銷咗啟動封頂）。 */
+      var dprCap = window.__svSafe ? 1
+        : (caps && caps.mobile && !userLifted ? caps.dprCap
+          : caps && caps.mobile ? 1.5 : 2);
       var dpr = Math.min(window.devicePixelRatio || 1, dprCap) * cfg().scale;
       g.renderer.resize(Math.max(1, Math.round(rect.width)),
         Math.max(1, Math.round(rect.height)), dpr);
@@ -1292,6 +1297,9 @@
     patch(g);
     var c = cfg();
     g.settings.fpsCap = effectiveFps(g);
+    var bootCaps = window.__svBootCaps;
+    if (bootCaps && bootCaps.mobile && !userLifted && bootCaps.fpsCap)
+      g.settings.fpsCap = Math.min(g.settings.fpsCap, bootCaps.fpsCap);
     g.settings.quality = c.quality; /* 非 auto：停用自動升解析度 */
     g.renderer.quality = c.quality;
     g.renderer.steady = c.steady || !!g.settings.steadyLines;
@@ -1299,6 +1307,8 @@
       g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
     if (!g.renderer.software) {
       var target = window.__svSafe ? 0.42 : 0.8 * c.scale;
+      if (bootCaps && bootCaps.mobile && !userLifted)
+        target = Math.min(target, bootCaps.sceneScale);
       if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
         g.renderer.scale = target;
         forceResize = true;
@@ -1311,6 +1321,7 @@
   function setMode(next, announce) {
     if (!MODES[next]) return;
     mode = next;
+    userLifted = true;
     try { window.localStorage.setItem(KEY, mode); } catch (e) {}
     lastInputAt = performance.now();
     stillSince = performance.now();
@@ -1372,7 +1383,9 @@
       safe: !!window.__svSafe,
       mobile: !!(window.__svBootCaps && window.__svBootCaps.mobile),
       dprCap: window.__svSafe ? 1 :
-        (window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2),
+        (window.__svBootCaps && window.__svBootCaps.mobile && !userLifted
+          ? window.__svBootCaps.dprCap
+          : window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2),
       deviceDpr: window.devicePixelRatio || 1,
       renderScale: cfg().scale,
       sceneScale: g && g.renderer ? g.renderer.scale : null,

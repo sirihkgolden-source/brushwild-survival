@@ -1598,7 +1598,15 @@
 
   /* ===== 冷啟動穩定性：輕量片頭、安全模式、WebGL 復原提示 =====
      畫布底色用紙色，context lost 時唔會白背景無提示。 */
-  #view { background: #e8e2d4; }
+  #view { background: #e8e2d4; opacity: 0; transition: opacity .45s ease; }
+  body.sv-gl-ready #view { opacity: 1; }
+  /* 輕量 DOM 主選單背景：WebGL 首幀未呈現／context lost 時都唔會白屏。
+     首幀完成後畫布淡入蓋住，之後主選單照舊係即時世界。 */
+  #sv-title-bg {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden;
+    background: linear-gradient(180deg, #efe7d2 0%, #e8e2d4 42%, #dfe3c8 72%, #cfd8ae 100%);
+  }
+  #sv-title-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   #sv-boot, #sv-context-lost {
     position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
     padding: max(env(safe-area-inset-top, 0px), 16px) 16px
@@ -1645,6 +1653,24 @@
 </style>
 </head>
 <body class="titled">
+<div id="sv-title-bg" aria-hidden="true"><svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
+  <circle cx="648" cy="96" r="44" fill="#f4d98c" stroke="#b98a3e" stroke-width="3" stroke-dasharray="7 6"/>
+  <path d="M-20 330 Q140 240 300 318 T620 300 T840 322 V620 H-20 Z" fill="#c9d6a4" stroke="#7d8f57" stroke-width="3"/>
+  <path d="M-20 430 Q180 350 380 424 T840 408 V620 H-20 Z" fill="#aebf87" stroke="#6d7f4a" stroke-width="3"/>
+  <path d="M-20 520 Q220 462 430 516 T840 500 V620 H-20 Z" fill="#93a96e" stroke="#5d6f3e" stroke-width="3"/>
+  <g stroke="#5d4a2e" stroke-width="4" stroke-linecap="round">
+    <path d="M96 452 v-44 M96 424 l-24-22 M96 418 l24-26" fill="none"/>
+    <path d="M706 470 v-50 M706 438 l-27-24 M706 430 l27-29" fill="none"/>
+    <path d="M560 392 v-34 M560 370 l-18-17 M560 366 l18-20" fill="none"/>
+  </g>
+  <g fill="#7fa05c" stroke="#5d6f3e" stroke-width="2.5">
+    <circle cx="96" cy="382" r="34"/><circle cx="706" cy="396" r="39"/><circle cx="560" cy="342" r="26"/>
+  </g>
+  <g fill="none" stroke="#8a6a4a" stroke-width="2.4" stroke-linecap="round">
+    <path d="M60 560 q14-12 28 0 M118 578 q14-12 28 0 M640 562 q14-12 28 0 M700 584 q14-12 28 0"/>
+    <path d="M180 120 q10-10 22 0 q12-10 22 0 M250 84 q8-8 18 0 q10-8 18 0"/>
+  </g>
+</svg></div>
 <canvas id="view" role="img" aria-label="筆繪荒野的鉛筆手繪世界"></canvas>
 <div id="app"><div id="sv-loading" role="status"><div><strong>筆繪荒野</strong>正在繪製荒野……</div></div></div>
 <div id="fatal" hidden>
@@ -1686,16 +1712,21 @@
   var safe = params.get("safe") === "1" || params.get("safe") === "true";
   var coarse = false;
   try { coarse = window.matchMedia("(pointer: coarse)").matches; } catch (e) {}
-  var mobile = coarse || (navigator.maxTouchPoints > 0 &&
-    Math.min(window.innerWidth, window.innerHeight) <= 900);
-  var caps = safe
-    ? { safe: true, mobile: mobile, dprCap: 1, sceneScale: 0.42, fpsCap: 30,
-        chunkBatch: 1, fillMs: 4, skipWarm: true }
-    : mobile
-      ? { safe: false, mobile: true, dprCap: 1.25, sceneScale: 0.5, fpsCap: 30,
-          chunkBatch: 1, fillMs: 6, skipWarm: true }
-      : { safe: false, mobile: false, dprCap: 2, sceneScale: 0.8, fpsCap: 0,
-          chunkBatch: 2, fillMs: 16, skipWarm: false };
+  /* 手機／細視口／低記憶體裝置首次開啟預設就用安全級負荷，
+     唔好等白屏先叫玩家揀安全模式。細視口唔靠觸控偵測：
+     雲端／桌面窄視窗冇 coarse pointer 時，舊版會誤判桌面高負荷
+     （sceneScale 0.8、DPR 2、不限幀、預熱著色器），首幀前
+     同步編譯加世界生成令 GPU 中斷，畫布變白加破圖圖示。 */
+  var smallView = Math.min(window.innerWidth, window.innerHeight) <= 900;
+  var lowMem = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
+  var mobile = safe || coarse || smallView || lowMem ||
+    (navigator.maxTouchPoints > 0 &&
+      Math.min(window.innerWidth, window.innerHeight) <= 1024);
+  var caps = mobile
+    ? { safe: safe, mobile: true, low: true, dprCap: 1, sceneScale: 0.42,
+        fpsCap: 30, chunkBatch: 1, fillMs: 4, skipWarm: true }
+    : { safe: false, mobile: false, low: false, dprCap: 2, sceneScale: 0.8,
+        fpsCap: 0, chunkBatch: 2, fillMs: 16, skipWarm: false };
   window.__svSafe = safe;
   window.__svBootCaps = caps;
   if (safe) document.body.classList.add("sv-safe");
@@ -1711,10 +1742,12 @@
     "zh-TW": { credit: "生存改作與企劃：Siri Golden",
       stages: ["正在繪製荒野……", "正在喚醒旅人……", "正在整理背包……",
         "正在鋪好營地……", "正在點亮營火……", "正在寫好路牌……"],
+      slowFirstFrame: "首次繪圖較慢，正在以低負荷繪製荒野……",
       safeBtn: "以安全模式開啟",
       safeNote: "安全模式：低解析度、30 FPS、關閉高耗特效、延遲載入留言版。",
       ctxTitle: "畫面繪圖已中斷",
       ctxText: "瀏覽器暫停了 WebGL 繪圖（可能因記憶體不足或切換分頁）。存檔不會因此遺失，請重新載入；如再次發生，請用安全模式。",
+      ctxAutoRetry: "瀏覽器暫停了 WebGL 繪圖，正在保存並以低負荷自動重新開啟……",
       ctxRestored: "繪圖連接已恢復，但畫面資源需要重新載入。存檔不會因此遺失。",
       reload: "保存並重新載入", safeReload: "以安全模式重新載入",
       failTitle: "筆繪荒野無法啟動",
@@ -1722,10 +1755,12 @@
     "zh-CN": { credit: "生存改作与企划：Siri Golden",
       stages: ["正在绘制荒野……", "正在唤醒旅人……", "正在整理背包……",
         "正在铺好营地……", "正在点亮营火……", "正在写好路牌……"],
+      slowFirstFrame: "首次绘图较慢，正在以低负荷绘制荒野……",
       safeBtn: "以安全模式开启",
       safeNote: "安全模式：低解析度、30 FPS、关闭高耗特效、延迟载入留言板。",
       ctxTitle: "画面绘图已中断",
       ctxText: "浏览器暂停了 WebGL 绘图（可能因内存不足或切换分页）。存档不会因此遗失，请重新载入；如再次发生，请用安全模式。",
+      ctxAutoRetry: "浏览器暂停了 WebGL 绘图，正在保存并以低负荷自动重新开启……",
       ctxRestored: "绘图连接已恢复，但画面资源需要重新载入。存档不会因此遗失。",
       reload: "保存并重新载入", safeReload: "以安全模式重新载入",
       failTitle: "笔绘荒野无法启动",
@@ -1734,10 +1769,12 @@
       stages: ["Drawing the wilderness…", "Waking the traveller…",
         "Packing the bag…", "Setting up camp…", "Lighting the fire…",
         "Painting the signposts…"],
+      slowFirstFrame: "First drawing is taking a while — drawing at low load…",
       safeBtn: "Open in safe mode",
       safeNote: "Safe mode: lower resolution, 30 FPS, heavy effects off, message board delayed.",
       ctxTitle: "Drawing was interrupted",
       ctxText: "The browser paused WebGL drawing (possibly low memory or a tab switch). Your save is safe — please reload, or use safe mode if it happens again.",
+      ctxAutoRetry: "The browser paused WebGL drawing. Saving and reopening automatically at low load…",
       ctxRestored: "The drawing connection is back, but the picture needs a reload. Your save is safe.",
       reload: "Save & reload", safeReload: "Reload in safe mode",
       failTitle: "Brushwild could not start",
@@ -1746,10 +1783,12 @@
       stages: ["Menggambar belantara…", "Membangunkan pengembara…",
         "Merapikan tas…", "Menyiapkan kemah…", "Menyalakan api unggun…",
         "Menulis papan penunjuk…"],
+      slowFirstFrame: "Gambar pertama agak lama — menggambar dengan beban rendah…",
       safeBtn: "Buka mode aman",
       safeNote: "Mode aman: resolusi rendah, 30 FPS, efek berat mati, papan pesan ditunda.",
       ctxTitle: "Gambar terputus",
       ctxText: "Peramban menjeda gambar WebGL (mungkin memori rendah atau pindah tab). Simpan data aman — muat ulang, atau pakai mode aman jika terulang.",
+      ctxAutoRetry: "Peramban menjeda gambar WebGL. Menyimpan dan membuka ulang otomatis dengan beban rendah…",
       ctxRestored: "Koneksi gambar pulih, tetapi gambar perlu dimuat ulang. Simpan data aman.",
       reload: "Simpan & muat ulang", safeReload: "Muat ulang mode aman",
       failTitle: "Brushwild tidak dapat mulai",
@@ -1771,6 +1810,7 @@
 
   var stats = { safe: safe, mobile: mobile, caps: caps, stages: [],
     longTasks: [], contextLost: 0, bootDoneAt: null, coreDoneAt: null,
+    firstFrameAt: null, revealedAt: null, frameCount: 0, autoRetry: false,
     boardLoadedAt: null,
     errors: [] };
   try {
@@ -1828,7 +1868,24 @@
     canvas.addEventListener("webglcontextlost", function (ev) {
       ev.preventDefault(); /* 允許 restored 事件，唔好直接白屏 */
       stats.contextLost++;
+      document.body.classList.remove("sv-gl-ready");
       try { var g = window.__game; if (g && g.save) g.save(); } catch (e) {}
+      /* 自動以低負荷重建一次（safe=1&retry=1）；再中斷先出人手提示，
+         避免無限重載。存檔已先保存。 */
+      if (params.get("retry") !== "1") {
+        stats.autoRetry = true;
+        showRecovery(T.ctxTitle, T.ctxAutoRetry || T.ctxText);
+        setTimeout(function () {
+          try {
+            var url = new URL(location.href);
+            url.searchParams.set("safe", "1");
+            url.searchParams.set("retry", "1");
+            url.searchParams.delete("new");
+            location.replace(url.toString());
+          } catch (e) { location.reload(); }
+        }, 900);
+        return;
+      }
       showRecovery(T.ctxTitle, T.ctxText);
     }, false);
     canvas.addEventListener("webglcontextrestored", function () {
@@ -1923,16 +1980,61 @@
           /* 主選單一出現就收起載入層；擴充模組背景繼續分段載入，
              唔好因慢幀遮住已可玩嘅片頭。封頂已由核心模組即時生效。 */
           var waited = 0;
+          /* 首幀訊號：frame 事件喺 render 之前發出，數到 3 幀即
+             至少 2 幀已完成繪製。未有首幀之前唔收起紙色載入層、
+             唔揭畫布，主選單背景用 DOM 紙景，唔會白屏加破圖。 */
+          try {
+            if (window.__game && window.__game.bus && window.__game.bus.on)
+              window.__game.bus.on("frame", function () {
+                stats.frameCount++;
+                if (!stats.firstFrameAt)
+                  stats.firstFrameAt = Math.round(performance.now());
+                /* 主選單等地形 chunk 填到第 15 幀先揭畫布，之前保留
+                   DOM 紙景，唔好揭一幅未填滿嘅近白世界；開始遊戲／
+                   創角預覽就即時揭，唔阻玩家。 */
+                var started = !!(window.__game && window.__game.started) ||
+                  !document.body.classList.contains("titled");
+                if ((started ? stats.frameCount >= 2
+                             : stats.frameCount >= 15) &&
+                    !stats.contextLost &&
+                    !document.body.classList.contains("sv-gl-ready")) {
+                  document.body.classList.add("sv-gl-ready");
+                  stats.revealedAt = Math.round(performance.now());
+                }
+                /* 穩定繪製 10 幀後清除 retry，日後再中斷仍可自動
+                   低負荷重建一次，唔好俾舊連結永久鎖死。 */
+                if (stats.frameCount === 10 && params.get("retry") === "1") {
+                  try {
+                    var clean = new URL(location.href);
+                    clean.searchParams.delete("retry");
+                    history.replaceState(null, "", clean.toString());
+                    params.delete("retry");
+                  } catch (e) {}
+                }
+              });
+          } catch (e) {}
+          /* 主選單 DOM 一好就放行：背景係 DOM 紙景，畫布未有首幀
+             之前保持透明，唔白屏、唔破圖，亦唔好因慢 GPU 鎖住選單
+             同後續模組載入。首幀到先淡入即時世界。 */
+          setTimeout(function () {
+            if (stats.frameCount < 2 && !stats.contextLost)
+              showRecovery(T.ctxTitle, T.ctxText);
+          }, 30000);
           return new Promise(function (resolve) {
             (function poll() {
-              if (document.querySelector("#title .title-card") ||
-                  waited >= 5000) {
+              if (document.querySelector("#title .title-card")) {
                 stats.bootDoneAt = Math.round(performance.now());
                 bootEl.classList.add("done");
                 setTimeout(function () {
                   if (bootEl && bootEl.parentNode)
                     bootEl.parentNode.removeChild(bootEl);
                 }, 500);
+                return resolve();
+              }
+              if (waited === 5000)
+                statusEl.textContent = T.slowFirstFrame || statusEl.textContent;
+              if (waited >= 20000) {
+                showRecovery(T.failTitle, T.failText);
                 return resolve();
               }
               waited += 100;
@@ -1959,6 +2061,8 @@
         longMax: stats.longTasks.reduce(function (a, b) {
           return Math.max(a, b.dur); }, 0),
         contextLost: stats.contextLost, bootDoneAt: stats.bootDoneAt,
+        firstFrameAt: stats.firstFrameAt, revealedAt: stats.revealedAt,
+        frameCount: stats.frameCount, autoRetry: stats.autoRetry,
         coreDoneAt: stats.coreDoneAt,
         boardLoadedAt: stats.boardLoadedAt, errors: stats.errors.slice() };
     }
