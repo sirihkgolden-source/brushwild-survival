@@ -1157,13 +1157,13 @@
    不跳時間、不扣飽食）；存檔節流，隱藏／離開頁面即時保存。 */
 (function () {
   var MODES = {
-    quality:  { label: "畫質優先", fps: 60, scale: 1,    quality: "high",
+    quality:  { label: "畫質優先", variant: "full", fps: 60, scale: 1, quality: "high",
       steady: false, casters: 24, particle: 1,    syncMs: 90,
       saveMs: 0,    panelFps: 20, titleFps: 30, idleFps: 30 },
-    balanced: { label: "平衡省電", fps: 30, scale: 0.7, quality: "low",
+    balanced: { label: "平衡省電", variant: "lite", fps: 30, scale: 0.7, quality: "low",
       steady: true,  casters: 14, particle: 0.5,  syncMs: 160,
       saveMs: 4000, panelFps: 10, titleFps: 15, idleFps: 15 },
-    extreme:  { label: "極致省電", fps: 30, scale: 0.55, quality: "low",
+    extreme:  { label: "極致省電", variant: "ultra", fps: 30, scale: 0.55, quality: "low",
       steady: true,  casters: 8,  particle: 0.25, syncMs: 280,
       saveMs: 8000, panelFps: 8,  titleFps: 10, idleFps: 10 }
   };
@@ -1171,10 +1171,23 @@
   /* 所有裝置首次開啟都係安全級啟動；舊存檔入面嘅畫質選擇唔會
      自動提升負荷，玩家今次入設定主動揀先解除封頂。 */
   var mode = "safeboot";
-  var SAFE_CFG = { label: "安全級啟動", fps: 30, scale: 0.4, quality: "low",
-    steady: true, casters: 6, particle: 0.1, syncMs: 320,
-    saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
+  var SAFE_CFG = window.__svUltraSafe
+    ? { label: "極致安全啟動", variant: "ultra", fps: 30, scale: 0.25,
+        quality: "low", steady: true, casters: 3, particle: 0.05,
+        syncMs: 420, saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 }
+    : { label: "安全級啟動", variant: window.__svBootCaps && window.__svBootCaps.variant || "lite",
+        fps: 30, scale: window.__svSafe ? 0.32 : 0.4, quality: "low",
+        steady: true, casters: 6, particle: 0.1, syncMs: 320,
+        saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
+  /* 軟件繪圖（CPU 繪圖）：Canvas 2D 超低負荷，15 FPS、零環境粒子、
+     不編譯任何著色器；畫質模式切換在此模式下停用。 */
+  var SOFTWARE_CFG = { label: "超低負荷模式", variant: "canvas2d", fps: 15,
+    scale: 0.3, quality: "low", steady: true, casters: 0, particle: 0,
+    syncMs: 420, saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
+  var preparingVariant = null;
+  var lastVariantError = "";
   function cfg() {
+    if (window.__svSoftware) return SOFTWARE_CFG;
     return (window.__svSafe || !userLifted) ? SAFE_CFG : MODES[mode];
   }
 
@@ -1301,12 +1314,12 @@
     if (bootCaps && bootCaps.low && !userLifted && bootCaps.fpsCap)
       g.settings.fpsCap = Math.min(g.settings.fpsCap, bootCaps.fpsCap);
     g.settings.quality = c.quality; /* 非 auto：停用自動升解析度 */
-    g.renderer.quality = c.quality;
+    g.renderer.quality = g.renderer.shaderVariant === "full" ? c.quality : "low";
     g.renderer.steady = c.steady || !!g.settings.steadyLines;
     if (g.view)
       g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
     if (!g.renderer.software) {
-      var target = window.__svSafe ? 0.28 : 0.8 * c.scale;
+      var target = window.__svUltraSafe ? 0.2 : window.__svSafe ? 0.25 : 0.8 * c.scale;
       if (bootCaps && bootCaps.low && !userLifted)
         target = Math.min(target, bootCaps.sceneScale);
       if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
@@ -1318,18 +1331,67 @@
     updateSettingsUI();
   }
 
-  function setMode(next, announce) {
-    if (!MODES[next]) return;
+  function announceMode() {
+    var g = window.__game, c = cfg();
+    var text = "已切換至「" + c.label + "」：" + c.fps + " FPS、渲染解析度 " +
+      Math.round(c.scale * 100) + "%，介面保持清晰；下次開啟會先以安全級負荷啟動。";
+    if (g && g.survival && g.survival.say) g.survival.say(text);
+  }
+  async function setMode(next, announce) {
+    if (!MODES[next]) return false;
+    var g = window.__game;
+    if (window.__svSoftware) {
+      if (announce && g && g.survival && g.survival.say)
+        g.survival.say("目前以超低負荷模式運行：簡化畫面、低內部解析度與 15 FPS，玩法與存檔不變。");
+      updateSettingsUI();
+      return false;
+    }
+    if (window.__svSafe) {
+      if (announce && g && g.survival && g.survival.say)
+        g.survival.say(window.__svUltraSafe
+          ? "目前以極致安全模式開啟，會維持最精簡著色器、低解析度與 30 FPS。"
+          : "目前以安全模式開啟，會維持精簡著色器、低解析度與 30 FPS。");
+      updateSettingsUI();
+      return false;
+    }
+    if (preparingVariant) return false;
+    var targetVariant = MODES[next].variant;
+    var currentVariant = g && g.renderer ? g.renderer.shaderVariant : null;
+    if (targetVariant !== currentVariant) {
+      if (!window.__svSetShaderVariant) return false;
+      preparingVariant = targetVariant;
+      updateSettingsUI();
+      if (announce && g && g.survival && g.survival.say)
+        g.survival.say(targetVariant === "full"
+          ? "正在逐個準備完整畫質著色器，準備期間繼續使用精簡版……"
+          : "正在準備精簡著色器，準備期間維持目前畫面……");
+      try {
+        await window.__svSetShaderVariant(targetVariant, function (name) {
+          if (announce && g && g.survival && g.survival.say)
+            g.survival.say("正在準備" + (targetVariant === "full" ? "完整" : "精簡") +
+              "畫質：" + name + "……");
+        });
+      } catch (err) {
+        preparingVariant = null;
+        lastVariantError = String(err && err.message || err).slice(0, 300);
+        updateSettingsUI();
+        if (announce && g && g.survival && g.survival.say)
+          g.survival.say("畫質準備失敗，繼續使用目前精簡版。");
+        console.error("著色器變體準備失敗：", err);
+        return false;
+      }
+      preparingVariant = null;
+    }
     mode = next;
     userLifted = true;
-    /* 玩家主動揀先同步解除核心啟動封頂（DPR／場景／地形批次）。 */
     var caps = window.__svBootCaps;
     if (caps) {
       caps.userLifted = true;
+      caps.variant = targetVariant;
       if (next === "quality") {
         caps.dprCap = 2; caps.renderScale = 1; caps.sceneScale = 0.8;
         caps.fpsCap = 60; caps.chunkBatch = 2; caps.fillMs = 8;
-        caps.skipWarm = false;
+        caps.skipWarm = true;
       } else if (next === "balanced") {
         caps.dprCap = 1.5; caps.renderScale = 0.7; caps.sceneScale = 0.56;
         caps.fpsCap = 30; caps.chunkBatch = 1; caps.fillMs = 4;
@@ -1344,12 +1406,9 @@
     lastInputAt = performance.now();
     stillSince = performance.now();
     apply(true);
-    if (announce) {
-      var g = window.__game, c = cfg();
-      var text = "已切換至「" + c.label + "」：" + c.fps + " FPS、渲染解析度 " +
-        Math.round(c.scale * 100) + "%，介面保持清晰；下次開啟會先以安全級負荷啟動。";
-      if (g && g.survival && g.survival.say) g.survival.say(text);
-    }
+    updateSettingsUI();
+    if (announce) announceMode();
+    return true;
   }
 
   /* 設定「畫面」頁注入省電模式選擇（原版設定重繪後自動補回） */
@@ -1361,10 +1420,14 @@
     row.id = "sv-power-row";
     row.innerHTML =
       '<div class="label">省電模式</div>' +
-      '<p class="dim sv-power-hint">首次開啟安全級啟動：30 FPS、渲染解析度 40%、低畫質繪圖。' +
-      '玩家主動選擇後，平衡省電為 70% 解析度，畫質優先為 60 FPS、全解析度；' +
-      '極致省電粒子與陰影再減少。介面文字不受影響，下次開啟仍先安全級啟動。' +
-      (window.__svSafe ? '目前以安全模式開啟（?safe=1），會維持低解析度與 30 FPS。' : '') +
+      '<p class="dim sv-power-hint">' +
+      (window.__svSoftware
+        ? '偵測到軟件繪圖，已啟用超低負荷模式：簡化畫面、低內部解析度與 15 FPS，玩法與存檔不變。介面文字不受影響。'
+        : '預設使用精簡著色器與安全級啟動：30 FPS、低解析度。' +
+          '玩家主動選擇畫質優先後，才逐個非阻塞準備完整著色器；準備期間繼續使用精簡版。' +
+          '平衡省電維持精簡版，極致省電改用最精簡版。介面文字不受影響。' +
+          (window.__svUltraSafe ? '目前以極致安全模式開啟，會維持最精簡著色器與 30 FPS。'
+            : window.__svSafe ? '目前以安全模式開啟，會維持精簡著色器、低解析度與 30 FPS。' : '')) +
       '</p>' +
       '<div class="sv-power-btns" role="group" aria-label="省電模式">' +
       '<button type="button" data-power="quality">畫質優先</button>' +
@@ -1398,7 +1461,15 @@
       canvasH: g && g.canvas ? g.canvas.height : null,
       cssW: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().width) : null,
       cssH: g && g.canvas ? Math.round(g.canvas.getBoundingClientRect().height) : null,
-      safe: !!window.__svSafe,
+      safe: !!window.__svSafe, ultra: !!window.__svUltraSafe,
+      software: !!window.__svSoftware,
+      rendererInfo: window.__svRendererInfo || null,
+      softwareStats: window.__svSoftwareStats || null,
+      variant: g && g.renderer ? g.renderer.shaderVariant : null,
+      preparingVariant: preparingVariant, variantError: lastVariantError,
+      shaderPrograms: (window.__svShaderStats || []).length,
+      shaderMaxMs: (window.__svShaderStats || []).reduce(function (a, x) {
+        return Math.max(a, x.totalMs || 0); }, 0),
       mobile: !!(window.__svBootCaps && window.__svBootCaps.mobile),
       low: !!(window.__svBootCaps && window.__svBootCaps.low),
       userLifted: userLifted,
@@ -1422,13 +1493,39 @@
         var on = btn.getAttribute("data-power") === mode;
         btn.classList.toggle("on", on);
         btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.disabled = !!preparingVariant || !!window.__svSoftware;
       });
     var el = document.getElementById("sv-power-stats");
     if (el) {
       var s = stats();
-      el.textContent = "目前：" + s.label + "・上限 " + s.fpsCap + " FPS・實測約 " +
-        s.measuredFps + " FPS（" + (s.frameMs || "—") + " ms/幀）・畫布 " +
+      el.textContent = "目前：" + s.label + "・著色器 " + (s.variant || "—") +
+        (s.preparingVariant ? "（準備 " + s.preparingVariant + " 中）" : "") +
+        "・上限 " + (s.software ? "15 FPS（面板開啟時 8 FPS）"
+          : s.fpsCap + " FPS") + "・實測約 " + s.measuredFps +
+        " FPS（" + (s.frameMs || "—") + " ms/幀）・畫布 " +
         s.canvasW + "×" + s.canvasH + " 像素";
+      if (s.software) {
+        el.style.whiteSpace = "pre-line";
+        el.textContent += "\n軟件繪圖：" +
+          (s.rendererInfo && s.rendererInfo.renderer || "—") +
+          "；超低負荷 Canvas 2D，內部解析度 " + s.canvasW + "×" + s.canvasH +
+          (s.softwareStats && s.softwareStats.firstFrameAt
+            ? "，首幀於開啟後 " + s.softwareStats.firstFrameAt + " ms" : "") +
+          (s.softwareStats
+            ? "，每幀繪製約 " + s.softwareStats.lastFrameMs + " ms" : "");
+      }
+      if (s.variantError) el.textContent += "\n畫質準備失敗：" + s.variantError;
+      var shaders = window.__svShaderStats || [];
+      if (shaders.length) {
+        el.style.whiteSpace = "pre-line";
+        el.textContent += "\n著色器量度：" + shaders.map(function (x) {
+          return x.name + " " + x.totalBytes + " B（頂點 " + x.vertexBytes +
+            "／片段 " + x.fragmentBytes + "），提交 " + x.submitMs +
+            " ms，等待 " + x.vertexWaitMs + "+" + x.fragmentWaitMs +
+            " ms，連結 " + x.linkWaitMs + " ms，總計 " + x.totalMs +
+            " ms" + (x.parallel ? "（平行）" : "（分幀）");
+        }).join("\n");
+      }
     }
   }
 

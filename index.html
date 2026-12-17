@@ -1509,7 +1509,7 @@
 
   /* 省電模式設定列 */
   #sv-power-row { margin-bottom: 10px; }
-  #sv-power-row .sv-power-hint { font-size: 14px; line-height: 1.45; margin: 4px 0 8px; }
+  #sv-power-row .sv-power-hint { font-size: 14px; line-height: 1.45; margin: 4px 0 8px; white-space: normal; overflow: visible; text-overflow: clip; }
   #sv-power-row .sv-power-btns { display: flex; gap: 8px; flex-wrap: wrap; }
   #sv-power-row .sv-power-btns button {
     flex: 1 1 30%; min-height: 44px; padding: 6px 10px; font-size: 16px;
@@ -1518,7 +1518,7 @@
   }
   #sv-power-row .sv-power-btns button.on { background: #ffe9a8; font-weight: 700; }
   #sv-power-row .sv-power-btns button:active { transform: scale(.96); }
-  #sv-power-stats { font-size: 13.5px; margin: 8px 0 0; }
+  #sv-power-stats { font-size: 13.5px; line-height: 1.45; margin: 8px 0 0; white-space: pre-line; overflow: visible; text-overflow: clip; }
 
   /* 關閉／排序鍵：足夠觸控面積、最高層級、pointer-events:auto、按下即時回饋 */
   #panels .panel header, #panels .overlay > header {
@@ -1636,14 +1636,25 @@
     border: 1.4px solid #623c1e; border-radius: 5px; background: #fffaf0;
   }
   #sv-boot-bar { height: 100%; width: 4%; background: #8a6a4a; transition: width .25s ease; }
-  .sv-boot-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .sv-boot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .sv-boot-actions button {
-    flex: 1 1 150px; min-height: 46px; padding: 6px 12px; font-size: 15.5px;
+    min-height: 48px; padding: 7px 12px; font-size: 16px;
     background: #fffaf0; color: #4a2e18; border: 1.6px solid #623c1e;
-    border-radius: 10px; touch-action: manipulation;
+    border-radius: 10px; touch-action: manipulation; cursor: pointer;
   }
-  .sv-boot-actions button.primary { background: #ffe9a8; font-weight: 700; }
-  .sv-boot-actions button:active { transform: scale(.96); }
+  .sv-boot-actions button.primary {
+    grid-column: 1 / -1; min-height: 54px; font-size: 18px;
+    background: #ffe9a8; font-weight: 700;
+  }
+  .sv-boot-actions button.safe { grid-column: 1 / -1; }
+  .sv-boot-actions button:disabled { opacity: .52; cursor: progress; }
+  .sv-boot-actions button:active:not(:disabled) { transform: scale(.96); }
+  .sv-boot-track[hidden] { display: none; }
+  @media (max-width: 380px) {
+    .sv-boot-card { padding: 22px 16px 18px; }
+    .sv-boot-card h1 { font-size: 34px; }
+    .sv-boot-actions { grid-template-columns: 1fr; }
+  }
   #sv-boot-safe-note { margin: 10px 0 0; font-size: 13.5px; color: #7a5f48; }
   body.sv-safe #sv-rain, body.sv-safe #sv-vignette { display: none !important; }
   body.sv-safe.sv-low-sanity #view { animation: none !important; }
@@ -1677,18 +1688,72 @@
   <div class="plate"><h2>筆繪荒野無法啟動</h2><p></p></div>
 </div>
 <!-- 輕量片頭：先以 DOM 顯示，再分段載入遊戲模組，避免冷啟動峰值疊加 -->
-<div id="sv-boot" role="status" aria-live="polite">
+<div id="sv-boot" role="dialog" aria-labelledby="sv-boot-title" aria-live="polite">
   <div class="sv-boot-card">
     <h1 id="sv-boot-title">筆繪荒野</h1>
     <p class="sv-boot-credit" id="sv-boot-credit">生存改作與企劃：Siri Golden</p>
-    <p id="sv-boot-status">正在繪製荒野……</p>
-    <div class="sv-boot-track" aria-hidden="true"><div id="sv-boot-bar"></div></div>
+    <p id="sv-boot-status">主選單已準備好。按開始後才會建立世界。</p>
+    <div class="sv-boot-track" id="sv-boot-track" aria-hidden="true" hidden><div id="sv-boot-bar"></div></div>
     <div class="sv-boot-actions">
-      <button type="button" id="sv-boot-safe">以安全模式開啟</button>
+      <button type="button" id="sv-boot-start" class="primary">開始旅途</button>
+      <button type="button" id="sv-boot-new">新旅途</button>
+      <button type="button" id="sv-boot-menu">角色／設定</button>
+      <button type="button" id="sv-boot-safe" class="safe">以安全模式開啟</button>
     </div>
-    <p id="sv-boot-safe-note" hidden></p>
+    <p id="sv-boot-safe-note"></p>
   </div>
 </div>
+<script>
+/* 最小啟動標記與安全跳轉：不載入遊戲、不建立 WebGL。
+   上次未完成時，主載入器會自動改用 ultra-safe；安全按鈕即時跳轉。 */
+(function () {
+  "use strict";
+  var key = "brushwild.boot.v2";
+  var prev = null;
+  try {
+    prev = JSON.parse(window.localStorage.getItem(key) ||
+      window.localStorage.getItem("brushwild.boot.v1") || "null");
+  } catch (e) { prev = null; }
+  var token = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+  try {
+    var bootParams = new URLSearchParams(location.search);
+    if (bootParams.get("simulateSoftware") === "1" ||
+        bootParams.get("softwareGL") === "1" ||
+        bootParams.get("forceCanvas2D") === "1")
+      window.__svSoftware = true;
+  } catch (e) {}
+  window.__svBootPrev = prev;
+  window.__svBootToken = token;
+  try {
+    window.localStorage.setItem(key, JSON.stringify({
+      state: "menu", stage: "menu", at: Date.now(), token: token
+    }));
+  } catch (e) { /* 私密模式靠 URL 安全參數 */ }
+  var safeBtn = document.getElementById("sv-boot-safe");
+  if (safeBtn) {
+    window.__svSafeBound = true;
+    safeBtn.addEventListener("click", function () {
+      if (window.__svSoftware) return; /* 已是超低負荷模式，不重載 */
+      try {
+        try {
+          window.localStorage.removeItem(key);
+          window.localStorage.removeItem("brushwild.boot.v1");
+        } catch (e) {}
+        var url = new URL(location.href);
+        var currentSafe = url.searchParams.get("safe");
+        var ultra = currentSafe === "ultra" || currentSafe === "1" ||
+          !!window.__svUltraSafe;
+        url.searchParams.set("safe", ultra ? "ultra" : "1");
+        if (window.__svBootAction)
+          url.searchParams.set("resume", window.__svBootAction);
+        url.searchParams.delete("watchdog");
+        url.searchParams.delete("retry");
+        location.replace(url.toString());
+      } catch (e) { location.reload(); }
+    });
+  }
+})();
+</script>
 <div id="sv-context-lost" hidden role="alertdialog" aria-modal="true" aria-labelledby="sv-context-title">
   <div class="sv-boot-card">
     <h2 id="sv-context-title">畫面繪圖已中斷</h2>
@@ -1701,32 +1766,38 @@
 </div>
 <noscript><p style="padding:2em;font:18px Georgia,serif">筆繪荒野需要 JavaScript 與 WebGL 2 才能繪製世界。</p></noscript>
 <script>
-/* 冷啟動分段載入器（經典 script，無模組）：
-   1. 輕量 DOM 片頭先畫面，安全模式按鈕先可撳，之後才逐個載入模組。
-   2. 所有裝置首次開啟都用安全級負荷；畫質提升只可由玩家入設定主動揀。
-   3. 每個階段更新進度並讓出主執行緒；核心建立世界、編譯著色器、
-      載入擴充模組同首幀分開做，唔再一次過疊加峰值。
-   4. watchdog 監察階段逾時同心跳中斷；卡住時保存並以 safe 參數
-      自動重開一次，再卡住就停低出復原提示，避免無限重載。
-   5. 留言版延遲到片頭完成後閒置時才載入；WebGL 中斷有復原提示。 */
+/* 主選單優先載入器（經典 script，無模組）：
+   1. DOM 主選單先出現並可操作；按開始／繼續前不載入核心、
+      不建立 WebGL context、不生成世界、不編譯著色器。
+   2. 上次啟動標記未完成時自動 ultra-safe；標記在主選單與
+      首幀穩定後才清除。安全按鈕在任何重工作前已可即時跳轉。
+   3. 玩家按開始後才逐段載入核心與擴充模組，再逐個非阻塞
+      編譯精簡著色器；完整畫質只在設定主動提升後準備。
+   4. watchdog 只監察玩家已開始的初始化；卡住時以 ultra-safe
+      帶原動作重開一次，再卡住就回到可操作選單／復原提示。 */
 (function () {
   "use strict";
   var params = new URLSearchParams(location.search);
-  var explicitSafe = params.get("safe") === "1" || params.get("safe") === "true";
+  var explicitUltra = params.get("safe") === "ultra";
+  var explicitSafe = explicitUltra || params.get("safe") === "1" ||
+    params.get("safe") === "true";
   var watchdogParam = params.get("watchdog") === "1";
-  var bootKey = "brushwild.boot.v1";
-  var prevBoot = null;
-  try {
-    prevBoot = JSON.parse(window.localStorage.getItem(bootKey) || "null");
-  } catch (e) { prevBoot = null; }
-  var prevIncomplete = !!(prevBoot && prevBoot.state === "loading" &&
-    Date.now() - Number(prevBoot.at || 0) > 1500);
+  var bootKey = "brushwild.boot.v2";
+  var bootToken = window.__svBootToken || "";
+  var prevBoot = window.__svBootPrev || null;
+  if (!prevBoot) {
+    try {
+      prevBoot = JSON.parse(window.localStorage.getItem(bootKey) ||
+        window.localStorage.getItem("brushwild.boot.v1") || "null");
+    } catch (e) { prevBoot = null; }
+  }
+  var prevIncomplete = !!(prevBoot && prevBoot.state !== "complete" &&
+    prevBoot.token !== bootToken);
   var prevAttempts = prevIncomplete ? Number(prevBoot.attempts || 1) : 0;
-  /* 上次未完成載入（例如 Chrome 當機）今次自動用安全模式；
-     連續兩次安全模式都未完成就停低出提示，唔自動無限重開。 */
-  var bootBlocked = !!(prevIncomplete && prevBoot.safe &&
-    prevAttempts >= 2 && !explicitSafe);
-  var safe = explicitSafe || watchdogParam || prevIncomplete;
+  var ultra = explicitUltra || watchdogParam || prevIncomplete;
+  var safe = explicitSafe || ultra;
+  var variant = ultra ? "ultra" : "lite";
+  var bootBlocked = false; /* 選單永遠先出，不再以 blocked 擋住入口 */
   var coarse = false;
   try { coarse = window.matchMedia("(pointer: coarse)").matches; } catch (e) {}
   var smallView = Math.min(window.innerWidth, window.innerHeight) <= 900;
@@ -1734,17 +1805,20 @@
   var mobile = coarse || smallView || lowMem ||
     (navigator.maxTouchPoints > 0 &&
       Math.min(window.innerWidth, window.innerHeight) <= 1024);
-  /* 桌面大視口唔再例外：首次開啟一律安全級負荷。舊版桌面係
-     DPR 2、sceneScale 0.8、不限幀、預熱著色器；截圖入面嘅
-     Muse 窗口雖已落入低負荷條件，核心仍會一次過編譯多個
-     大型著色器、生成地形同繪製首幀，所以同時要分段。 */
-  var caps = { safe: safe, mobile: mobile, low: true, userLifted: false,
-    dprCap: 1, renderScale: safe ? 0.35 : 0.4,
-    sceneScale: safe ? 0.28 : 0.32, fpsCap: 30, chunkBatch: 1,
-    fillMs: 3, skipWarm: true };
+  var softwareMode = false;
+  var rendererInfo = null;
+  var probePromise = null;
+  var caps = { safe: safe, ultra: ultra, variant: variant, mobile: mobile,
+    low: true, userLifted: false, dprCap: 1, software: false,
+    renderScale: ultra ? 0.25 : safe ? 0.32 : 0.4,
+    sceneScale: ultra ? 0.2 : safe ? 0.25 : 0.32,
+    fpsCap: 30, chunkBatch: 1, fillMs: ultra ? 2 : 3, skipWarm: true,
+    canvasPixels: 82944, renderer: "", rendererVendor: "" };
   window.__svSafe = safe;
+  window.__svUltraSafe = ultra;
   window.__svBootCaps = caps;
   if (safe) document.body.classList.add("sv-safe");
+  if (ultra) document.body.classList.add("sv-ultra-safe");
   if (mobile) document.body.classList.add("sv-mobile-boot");
   document.body.classList.add("sv-low-boot");
 
@@ -1827,25 +1901,113 @@
       failText: "Modul game gagal dimuat. Periksa koneksi lalu muat ulang, atau buka mode aman." }
   };
   var T = TEXT[lang] || TEXT["zh-TW"];
+  var MENU_TEXT = {
+    "zh-TW": { ready: "主選單已準備好。按開始後才會建立世界。",
+      safeReady: "安全模式主選單已準備好。按開始後才會建立世界。",
+      ultraReady: "上次啟動未完成，已自動改用極致安全模式。按開始後才會建立世界。",
+      start: "開始旅途", cont: "繼續旅途", fresh: "新旅途", menu: "角色／設定",
+      safe: "以安全模式開啟", ultraSafe: "以極致安全模式開啟",
+      ultraReload: "以極致安全模式重新開啟",
+      liteNote: "預設使用精簡著色器與安全級負荷；完整畫質可在設定主動提升。",
+      safeNote: "安全模式：精簡著色器、低解析度、30 FPS、延遲載入留言版。",
+      ultraNote: "極致安全模式：最精簡著色器、最低解析度、關閉陰影步進。",
+      loading: "正在準備旅途……", retry: "載入未完成，可再試或按安全模式。存檔不會因此遺失。",
+      softwareReady: "偵測到軟件繪圖，已啟用超低負荷模式。按開始後才會建立世界。",
+      softwareNote: "超低負荷模式：Canvas 2D 簡化畫面、低內部解析度、15 FPS；玩法與存檔不變。",
+      softwareBtn: "超低負荷模式已啟用",
+      softwareRetry: "超低負荷模式載入未完成，可再按開始重試。存檔不會因此遺失。" },
+    "zh-CN": { ready: "主菜单已准备好。按开始后才会建立世界。",
+      safeReady: "安全模式主菜单已准备好。按开始后才会建立世界。",
+      ultraReady: "上次启动未完成，已自动改用极致安全模式。按开始后才会建立世界。",
+      start: "开始旅途", cont: "继续旅途", fresh: "新旅途", menu: "角色／设置",
+      safe: "以安全模式开启", ultraSafe: "以极致安全模式开启",
+      ultraReload: "以极致安全模式重新开启",
+      liteNote: "默认使用精简着色器与安全级负荷；完整画质可在设置主动提升。",
+      safeNote: "安全模式：精简着色器、低解析度、30 FPS、延迟载入留言板。",
+      ultraNote: "极致安全模式：最精简着色器、最低解析度、关闭阴影步进。",
+      loading: "正在准备旅途……", retry: "载入未完成，可再试或按安全模式。存档不会因此遗失。",
+      softwareReady: "侦测到软件绘图，已启用超低负荷模式。按开始后才会建立世界。",
+      softwareNote: "超低负荷模式：Canvas 2D 简化画面、低内部解析度、15 FPS；玩法与存档不变。",
+      softwareBtn: "超低负荷模式已启用",
+      softwareRetry: "超低负荷模式载入未完成，可再按开始重试。存档不会因此遗失。" },
+    "en": { ready: "Main menu ready. The world is built only after you press start.",
+      safeReady: "Safe-mode main menu ready. The world is built only after you press start.",
+      ultraReady: "The last start did not finish, so ultra-safe mode is on. Press start to build the world.",
+      start: "Start journey", cont: "Continue journey", fresh: "New journey", menu: "Characters / Settings",
+      safe: "Open in safe mode", ultraSafe: "Open in ultra-safe mode",
+      ultraReload: "Reopen in ultra-safe mode",
+      liteNote: "Slim shaders and safe-level load by default; full quality is opt-in in Settings.",
+      safeNote: "Safe mode: slim shaders, lower resolution, 30 FPS, delayed message board.",
+      ultraNote: "Ultra-safe: slimmest shaders, lowest resolution, shadow marching off.",
+      loading: "Preparing your journey…", retry: "Loading did not finish. Try again or use safe mode. Your save is safe.",
+      softwareReady: "Software rendering detected — ultra-low-load mode is on. Press start to build the world.",
+      softwareNote: "Ultra-low-load mode: simplified Canvas 2D picture, low internal resolution, 15 FPS. Gameplay and saves are unchanged.",
+      softwareBtn: "Ultra-low-load mode is on",
+      softwareRetry: "Ultra-low-load loading did not finish. Press start to try again. Your save is safe." },
+    "id": { ready: "Menu utama siap. Dunia dibuat setelah Anda menekan mulai.",
+      safeReady: "Menu mode aman siap. Dunia dibuat setelah Anda menekan mulai.",
+      ultraReady: "Pembukaan terakhir belum selesai, jadi mode ultra-aman aktif. Tekan mulai untuk membuat dunia.",
+      start: "Mulai perjalanan", cont: "Lanjutkan perjalanan", fresh: "Perjalanan baru", menu: "Karakter / Pengaturan",
+      safe: "Buka mode aman", ultraSafe: "Buka mode ultra-aman",
+      ultraReload: "Buka ulang mode ultra-aman",
+      liteNote: "Shader ramping dan beban aman secara bawaan; kualitas penuh dipilih di Pengaturan.",
+      safeNote: "Mode aman: shader ramping, resolusi rendah, 30 FPS, papan pesan ditunda.",
+      ultraNote: "Ultra-aman: shader paling ramping, resolusi terendah, bayangan raymarch mati.",
+      loading: "Menyiapkan perjalanan…", retry: "Pemuatan belum selesai. Coba lagi atau pakai mode aman. Simpan data aman.",
+      softwareReady: "Perenderan perangkat lunak terdeteksi — mode beban sangat rendah aktif. Tekan mulai untuk membuat dunia.",
+      softwareNote: "Mode beban sangat rendah: gambar Canvas 2D sederhana, resolusi internal rendah, 15 FPS. Gameplay dan simpanan tidak berubah.",
+      softwareBtn: "Mode beban sangat rendah aktif",
+      softwareRetry: "Pemuatan mode beban sangat rendah belum selesai. Tekan mulai untuk mencoba lagi. Simpan data aman." }
+  };
+  var M = MENU_TEXT[lang] || MENU_TEXT["zh-TW"];
   var bootEl = document.getElementById("sv-boot");
   var statusEl = document.getElementById("sv-boot-status");
+  var trackEl = document.getElementById("sv-boot-track");
   var barEl = document.getElementById("sv-boot-bar");
+  var startBtn = document.getElementById("sv-boot-start");
+  var newBtn = document.getElementById("sv-boot-new");
+  var menuBtn = document.getElementById("sv-boot-menu");
   var safeBtn = document.getElementById("sv-boot-safe");
   var safeNote = document.getElementById("sv-boot-safe-note");
+  function savedHeroSummary() {
+    try {
+      var account = JSON.parse(window.localStorage.getItem("brushwild.v2.account") || "null");
+      if (account && account.heroes && account.heroes.length) {
+        var hero = JSON.parse(window.localStorage.getItem(
+          "brushwild.v2.hero." + account.heroes[0]) || "null");
+        if (hero) return hero;
+      }
+      if (window.localStorage.getItem("brushwild.save.v1"))
+        return { name: "", level: null };
+    } catch (e) { /* 私密模式當新旅途 */ }
+    return null;
+  }
+  var savedHero = savedHeroSummary();
   document.getElementById("sv-boot-credit").textContent = T.credit;
-  safeBtn.textContent = T.safeBtn;
+  startBtn.textContent = savedHero ? M.cont : M.start;
+  newBtn.textContent = M.fresh;
+  menuBtn.textContent = M.menu;
+  safeBtn.textContent = ultra ? M.ultraReload : safe ? M.ultraSafe : M.safe;
   safeBtn.disabled = false;
+  safeBtn.hidden = false;
+  statusEl.textContent = ultra ? M.ultraReady : safe ? M.safeReady : M.ready;
+  if (savedHero && savedHero.name)
+    statusEl.textContent += " " + savedHero.name +
+      (savedHero.level ? " Lv." + savedHero.level : "");
   safeNote.hidden = false;
-  safeNote.textContent = safe ? T.safeNote : T.lowNote;
-  if (safe) safeBtn.hidden = true;
+  safeNote.textContent = ultra ? M.ultraNote : safe ? M.safeNote : M.liteNote;
+  if (trackEl) trackEl.hidden = true;
+  if (barEl) barEl.style.width = "4%";
 
-  var stats = { safe: safe, mobile: mobile, caps: caps, stages: [],
-    longTasks: [], contextLost: 0, bootDoneAt: null, coreDoneAt: null,
-    coreReadyAt: null, startedAt: null, firstFrameAt: null,
-    revealedAt: null, frameCount: 0, autoRetry: false,
-    boardLoadedAt: null, stage: "paint", stageAt: Math.round(performance.now()),
+  var stats = { safe: safe, ultra: ultra, variant: variant, mobile: mobile,
+    caps: caps, stages: [], longTasks: [], contextLost: 0,
+    menuAt: Math.round(performance.now()), startPressedAt: null, action: null,
+    bootDoneAt: null, coreDoneAt: null, coreReadyAt: null, startedAt: null,
+    firstFrameAt: null, revealedAt: null, frameCount: 0, autoRetry: false,
+    boardLoadedAt: null, stage: "menu", stageAt: Math.round(performance.now()),
     heartbeatAt: Math.round(performance.now()), watchdog: null,
     prevIncomplete: prevIncomplete, prevAttempts: prevAttempts,
+    software: false, rendererInfo: null,
     bootBlocked: bootBlocked, errors: [] };
   try {
     new PerformanceObserver(function (list) {
@@ -1860,28 +2022,172 @@
       stats.errors.push(String(ev.message || ev.type || "error").slice(0, 200));
   });
 
+
+  /* ===== 軟件繪圖偵測（CPU 繪圖／無硬件 GPU）=====
+     主選單先出現並可操作；之後才以 1×1 小畫布探測渲染器字串，
+     不建立重型 WebGL context、不編譯任何著色器。偵測到軟件繪圖
+     就改用 Canvas 2D 超低負荷模式，永不自動重載重試，避免
+     Chrome GPU 程序反覆被監察機制結束。診斷參數
+     ?simulateSoftware=1 可模擬 WARP 環境驗證後備路徑。 */
+  var SOFTWARE_RE = /swiftshader|warp|llvmpipe|microsoft basic render|basic render driver|software renderer|software rasterizer|angle \(microsoft|mesa offscreen/i;
+  function applyRendererInfo(info) {
+    rendererInfo = info;
+    window.__svRendererInfo = info;
+    caps.renderer = info.renderer || "";
+    caps.rendererVendor = info.vendor || "";
+    if (stats) {
+      stats.rendererInfo = info;
+      stats.software = !!info.software;
+    }
+    if (!info.software || softwareMode) return info;
+    softwareMode = true;
+    safe = true;
+    ultra = false;
+    variant = "canvas2d";
+    caps.software = true;
+    caps.safe = true;
+    caps.ultra = false;
+    caps.variant = "canvas2d";
+    caps.fpsCap = 15;
+    caps.renderScale = 0.3;
+    caps.sceneScale = 0.25;
+    caps.chunkBatch = 1;
+    caps.fillMs = 2;
+    caps.dprCap = 1;
+    window.__svSafe = true;
+    window.__svUltraSafe = false;
+    window.__svSoftware = true;
+    document.body.classList.add("sv-safe", "sv-software");
+    document.body.classList.remove("sv-ultra-safe");
+    if (typeof startPressed === "undefined" || !startPressed) {
+      statusEl.textContent = M.softwareReady +
+        (savedHero && savedHero.name
+          ? " " + savedHero.name +
+            (savedHero.level ? " Lv." + savedHero.level : "")
+          : "");
+      safeNote.hidden = false;
+      safeNote.textContent = M.softwareNote;
+      safeBtn.textContent = M.softwareBtn;
+      safeBtn.disabled = true;
+    }
+    return info;
+  }
+  function probeRenderer() {
+    if (probePromise) return probePromise;
+    probePromise = (async function () {
+      await yieldPaint();
+      var info = { renderer: "", vendor: "", version: "",
+        software: false, simulated: false, majorCaveat: false,
+        webgl2: true, reason: "" };
+      var simRenderer = params.get("simulateRenderer");
+      if (params.get("simulateSoftware") === "1" ||
+          params.get("softwareGL") === "1" ||
+          params.get("forceCanvas2D") === "1") {
+        info.renderer = "ANGLE (Microsoft, Microsoft Basic Render Driver " +
+          "Direct3D11 vs_5_0 ps_5_0, D3D11) [simulated]";
+        info.vendor = "Google Inc. (Microsoft) [simulated]";
+        info.software = true;
+        info.simulated = true;
+        info.reason = "diagnostic-param";
+      } else if (simRenderer) {
+        info.renderer = simRenderer;
+        info.software = SOFTWARE_RE.test(simRenderer);
+        info.simulated = true;
+        info.reason = "diagnostic-renderer-string";
+      } else {
+        try {
+          var probeCanvas = document.createElement("canvas");
+          probeCanvas.width = 1;
+          probeCanvas.height = 1;
+          var gl = probeCanvas.getContext("webgl2", {
+            antialias: false, alpha: false, depth: false, stencil: false,
+            powerPreference: "low-power", failIfMajorPerformanceCaveat: true
+          });
+          if (!gl) {
+            info.majorCaveat = true;
+            gl = probeCanvas.getContext("webgl2", {
+              antialias: false, alpha: false, depth: false, stencil: false,
+              powerPreference: "low-power",
+              failIfMajorPerformanceCaveat: false
+            });
+          }
+          if (!gl) {
+            info.webgl2 = false;
+            info.software = true;
+            info.reason = "webgl2-unavailable";
+          } else {
+            var ext = gl.getExtension("WEBGL_debug_renderer_info");
+            info.renderer = String(ext
+              ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+              : gl.getParameter(gl.RENDERER) || "");
+            info.vendor = String(ext
+              ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)
+              : gl.getParameter(gl.VENDOR) || "");
+            info.version = String(gl.getParameter(gl.VERSION) || "");
+            var byString = SOFTWARE_RE.test(info.renderer + " " + info.vendor);
+            info.software = byString || info.majorCaveat;
+            info.reason = byString ? "renderer-string"
+              : info.majorCaveat ? "major-performance-caveat" : "hardware";
+            var lose = gl.getExtension("WEBGL_lose_context");
+            if (lose) lose.loseContext();
+          }
+        } catch (e) {
+          info.webgl2 = false;
+          info.software = true;
+          info.reason = "probe-error";
+          info.error = String(e && e.message || e).slice(0, 200);
+        }
+      }
+      return applyRendererInfo(info);
+    })();
+    return probePromise;
+  }
+
   var stageTimeoutMs = 25000;
-  var bootComplete = false; /* 主選單已放行 */
-  var stableComplete = false; /* 畫布已穩定揭示，watchdog 先停 */
+  var bootComplete = false;
+  var stableComplete = false; /* 主選單已出現且首幀穩定，先清除標記 */
   var watchdogFired = false;
+  var startPressed = false;
+  var currentAction = null;
+  var loadingPromise = null;
+  var frameListenerAttached = false;
   var lastTickAt = performance.now();
   function writeBootMarker(stage) {
     try {
       window.localStorage.setItem(bootKey, JSON.stringify({
-        state: "loading", stage: stage, at: Date.now(), safe: safe,
+        state: startPressed ? "loading" : "menu", stage: stage,
+        at: Date.now(), token: bootToken, safe: safe, ultra: ultra,
+        variant: variant, action: currentAction,
         attempts: prevIncomplete ? prevAttempts + 1 : 1
       }));
     } catch (e) { /* 私密模式寫唔到就靠 URL watchdog */ }
   }
   function clearBootMarker() {
-    try { window.localStorage.removeItem(bootKey); } catch (e) {}
+    try {
+      var current = JSON.parse(window.localStorage.getItem(bootKey) || "null");
+      if (!current || !bootToken || current.token === bootToken)
+        window.localStorage.removeItem(bootKey);
+      window.localStorage.removeItem("brushwild.boot.v1");
+    } catch (e) {}
+  }
+  window.addEventListener("pagehide", function () {
+    /* 正常關閉未開始的主選單不算啟動失敗；當機不會可靠觸發 pagehide。 */
+    if (!startPressed && !stableComplete) clearBootMarker();
+  });
+  function setMenuButtons(enabled) {
+    startBtn.disabled = !enabled;
+    newBtn.disabled = !enabled;
+    menuBtn.disabled = !enabled;
+    safeBtn.disabled = softwareMode; /* 軟件繪圖時已是最低負荷，不提供重載 */
+    if (softwareMode) safeBtn.textContent = M.softwareBtn;
   }
   function markStage(stage, pct, labelIndex, timeoutMs) {
     stats.stage = stage;
     stats.stageAt = Math.round(performance.now());
     stats.heartbeatAt = stats.stageAt;
     lastTickAt = performance.now();
-    stageTimeoutMs = timeoutMs || 25000;
+    stageTimeoutMs = Math.max(timeoutMs || 25000, softwareMode ? 45000 : 0);
+    if (trackEl) trackEl.hidden = false;
     if (statusEl)
       statusEl.textContent = T.stages[Math.min(labelIndex || 0, T.stages.length - 1)];
     if (barEl) barEl.style.width = Math.max(4, Math.min(100, pct)) + "%";
@@ -1893,25 +2199,34 @@
       if (g && g.save) g.save();
     } catch (e) { /* 存檔失敗都照復原，唔好卡住 */ }
   }
-  function reloadWithSafe() {
-    clearBootMarker();
+  function reloadWithMode(mode, resumeAction, keepMarker) {
+    saveGame();
+    if (!keepMarker) clearBootMarker();
     try {
       var url = new URL(location.href);
-      url.searchParams.set("safe", "1");
+      if (mode) url.searchParams.set("safe", mode);
+      else url.searchParams.delete("safe");
+      if (resumeAction) url.searchParams.set("resume", resumeAction);
+      else url.searchParams.delete("resume");
       url.searchParams.delete("new");
       url.searchParams.delete("bootStall");
       url.searchParams.delete("watchdog");
+      url.searchParams.delete("retry");
       location.replace(url.toString());
     } catch (e) { location.reload(); }
+  }
+  function reloadWithSafe() {
+    if (softwareMode) return; /* 已是超低負荷模式，不重載、不重試 */
+    reloadWithMode(ultra ? "ultra" : safe ? "ultra" : "1",
+      startPressed ? currentAction : null, false);
   }
   function saveThenReload() {
     saveGame();
     clearBootMarker();
     setTimeout(function () { location.reload(); }, 60);
   }
-  /* 按鈕喺載入核心之前已綁好；下面 boot() 會先等片頭畫面
-     同讓出主執行緒，先開始任何阻塞工作。 */
-  safeBtn.addEventListener("click", reloadWithSafe);
+  if (!window.__svSafeBound)
+    safeBtn.addEventListener("click", reloadWithSafe);
 
   var ctxEl = document.getElementById("sv-context-lost");
   var ctxTitle = document.getElementById("sv-context-title");
@@ -1919,13 +2234,15 @@
   ctxTitle.textContent = T.ctxTitle;
   ctxText.textContent = T.ctxText;
   document.getElementById("sv-context-reload").textContent = T.reload;
-  document.getElementById("sv-context-safe").textContent = T.safeReload;
+  document.getElementById("sv-context-safe").textContent = M.ultraReload;
   document.getElementById("sv-context-reload")
     .addEventListener("click", saveThenReload);
   document.getElementById("sv-context-safe")
     .addEventListener("click", function () {
       saveGame();
-      setTimeout(reloadWithSafe, 60);
+      setTimeout(function () {
+        reloadWithMode("ultra", currentAction || "continue", false);
+      }, 60);
     });
   function showRecovery(title, text) {
     ctxTitle.textContent = title;
@@ -1933,72 +2250,75 @@
     ctxEl.hidden = false;
     if (bootEl) bootEl.classList.add("done");
   }
+  function showMenuRetry(text) {
+    ctxEl.hidden = true;
+    var fatal = document.getElementById("fatal");
+    if (fatal) fatal.hidden = true;
+    if (bootEl) bootEl.classList.remove("done");
+    if (trackEl) trackEl.hidden = true;
+    if (statusEl) statusEl.textContent = text || M.retry;
+    setMenuButtons(true);
+  }
   function triggerWatchdog(reason) {
-    if (stableComplete || watchdogFired || bootBlocked) return;
+    if (!startPressed || stableComplete || watchdogFired) return;
     watchdogFired = true;
     stats.watchdog = { reason: reason, stage: stats.stage,
       at: Math.round(performance.now()) };
     saveGame();
-    /* 已係安全模式／已自動重開過就停低出提示，避免無限重載。 */
-    if (safe || watchdogParam || params.get("retry") === "1") {
-      bootBlocked = true;
-      stats.bootBlocked = true;
-      showRecovery(T.failTitle, T.blockedText);
+    if (softwareMode) {
+      showMenuRetry(M.softwareRetry);
       return;
     }
-    showRecovery(T.ctxTitle, T.watchdogText);
+    if (ultra) {
+      /* 已是 ultra-safe：不循環重載，回到可操作選單，安全按鈕仍可跳轉。 */
+      showMenuRetry(M.retry);
+      setMenuButtons(false);
+      safeBtn.disabled = false;
+      return;
+    }
+    stats.autoRetry = true;
+    if (statusEl) statusEl.textContent = T.watchdogText;
     setTimeout(function () {
-      try {
-        var url = new URL(location.href);
-        url.searchParams.set("safe", "1");
-        url.searchParams.set("watchdog", "1");
-        url.searchParams.delete("new");
-        url.searchParams.delete("bootStall");
-        location.replace(url.toString());
-      } catch (e) { location.reload(); }
+      reloadWithMode("ultra", currentAction || "continue", true);
     }, 700);
   }
   function checkWatchdog() {
-    if (stableComplete || watchdogFired || bootBlocked) return;
+    if (!startPressed || stableComplete || watchdogFired) return;
     var now = performance.now();
     var gap = now - lastTickAt;
     lastTickAt = now;
     stats.heartbeatAt = Math.round(now);
     if (document.hidden) {
-      /* 背景分頁計時器會被節流，唔當卡住；回前景重新計階段時間。 */
       stats.stageAt = Math.round(now);
       return;
     }
-    if (gap > 25000) return triggerWatchdog("heartbeat-gap-" + Math.round(gap));
+    if (gap > 20000) return triggerWatchdog("heartbeat-gap-" + Math.round(gap));
     if (now - stats.stageAt > stageTimeoutMs)
       triggerWatchdog("stage-timeout-" + stats.stage);
   }
   setInterval(checkWatchdog, 250);
   document.addEventListener("visibilitychange", function () {
     lastTickAt = performance.now();
-    if (!document.hidden && !stableComplete)
+    if (!document.hidden && startPressed && !stableComplete)
       stats.stageAt = Math.round(performance.now());
   });
 
   var canvas = document.getElementById("view");
   if (canvas) {
     canvas.addEventListener("webglcontextlost", function (ev) {
-      ev.preventDefault(); /* 允許 restored 事件，唔好直接白屏 */
+      ev.preventDefault();
       stats.contextLost++;
       document.body.classList.remove("sv-gl-ready");
       saveGame();
-      if (params.get("retry") !== "1" && !watchdogParam) {
+      if (softwareMode) {
+        showRecovery(T.ctxTitle, M.softwareNote);
+        return;
+      }
+      if (!ultra && startPressed) {
         stats.autoRetry = true;
         showRecovery(T.ctxTitle, T.ctxAutoRetry || T.ctxText);
         setTimeout(function () {
-          try {
-            var url = new URL(location.href);
-            url.searchParams.set("safe", "1");
-            url.searchParams.set("retry", "1");
-            url.searchParams.delete("new");
-            url.searchParams.delete("bootStall");
-            location.replace(url.toString());
-          } catch (e) { location.reload(); }
+          reloadWithMode("ultra", currentAction || "continue", true);
         }, 900);
         return;
       }
@@ -2031,8 +2351,10 @@
       else setTimeout(resolve, Math.min(timeout, 300));
     });
   }
+  var scriptCache = {};
   function loadScript(src) {
-    return new Promise(function (resolve, reject) {
+    if (scriptCache[src]) return scriptCache[src];
+    scriptCache[src] = new Promise(function (resolve, reject) {
       var start = performance.now();
       var s = document.createElement("script");
       s.src = src;
@@ -2042,11 +2364,14 @@
           ms: Math.round(performance.now() - start) });
         resolve();
       };
-      s.onerror = function () { reject(new Error(src)); };
+      s.onerror = function () {
+        delete scriptCache[src];
+        reject(new Error(src));
+      };
       document.body.appendChild(s);
     });
+    return scriptCache[src];
   }
-  /* 核心模組分段建立時回報階段；每段之間核心自己會讓出。 */
   window.__svBootStage = function (stage, pct) {
     var label = stage === "save" ? 1 : stage === "world" ? 2 :
       stage.indexOf("shader") === 0 ? 3 : stage === "title" ? 4 : 2;
@@ -2054,11 +2379,11 @@
   };
 
   var modules = [
-    ["assets/survival-ext.js", 58, 4],
-    ["assets/survival-ui.js", 66, 5],
-    ["assets/survival-depth.js", 74, 5],
-    ["assets/survival-final.js", 82, 6],
-    ["assets/survival-buildings.js", 90, 7]
+    ["assets/survival-ext.js", 40, 4],
+    ["assets/survival-ui.js", 46, 5],
+    ["assets/survival-depth.js", 52, 5],
+    ["assets/survival-final.js", 58, 6],
+    ["assets/survival-buildings.js", 64, 7]
   ];
   function scheduleBoard() {
     idleMain(1500).then(function () {
@@ -2066,7 +2391,7 @@
     }).catch(function (err) {
       stats.errors.push("zh-tw: " + String(err).slice(0, 120));
     }).then(function () {
-      var delay = safe ? 4000 : 2500;
+      var delay = softwareMode ? 10000 : ultra ? 5000 : safe ? 4000 : 2500;
       setTimeout(function () {
         idleMain(2500).then(function () {
           return loadScript("assets/message-board.js");
@@ -2079,40 +2404,36 @@
     });
   }
   function attachFrameListener() {
+    if (frameListenerAttached) return;
     try {
       if (!window.__game || !window.__game.bus || !window.__game.bus.on) return;
+      frameListenerAttached = true;
       window.__game.bus.on("frame", function () {
         stats.frameCount++;
-        if (!stableComplete) {
-          /* 有幀進展就唔當階段卡住；慢 GPU 逐幀推進仍可完成。 */
-          stats.stageAt = Math.round(performance.now());
-          lastTickAt = performance.now();
-          if (stats.frameCount === 3 && stats.coreDoneAt) finishBoot();
-          if (stats.frameCount >= 15) {
-            stableComplete = true;
-            stats.stage = "stable";
-            clearBootMarker();
-          }
-        }
         if (!stats.firstFrameAt)
           stats.firstFrameAt = Math.round(performance.now());
-        var started = !!(window.__game && window.__game.started) ||
-          !document.body.classList.contains("titled");
-        if ((started ? stats.frameCount >= 2 : stats.frameCount >= 15) &&
-            !stats.contextLost &&
+        if (!stableComplete) {
+          stats.stageAt = Math.round(performance.now());
+          lastTickAt = performance.now();
+        }
+        if (stats.frameCount >= 15 && !stats.contextLost &&
             !document.body.classList.contains("sv-gl-ready")) {
           document.body.classList.add("sv-gl-ready");
           stats.revealedAt = Math.round(performance.now());
         }
-        if (stats.frameCount === 10 &&
-            (params.get("retry") === "1" || watchdogParam)) {
+        if (!stableComplete && stats.frameCount >= 15 && stats.revealedAt) {
+          stableComplete = true;
+          stats.stage = "stable";
+          clearBootMarker();
           try {
             var clean = new URL(location.href);
             clean.searchParams.delete("retry");
             clean.searchParams.delete("watchdog");
+            clean.searchParams.delete("resume");
             history.replaceState(null, "", clean.toString());
             params.delete("retry");
             params.delete("watchdog");
+            params.delete("resume");
           } catch (e) {}
         }
       });
@@ -2122,7 +2443,7 @@
     if (bootComplete) return;
     bootComplete = true;
     stats.bootDoneAt = Math.round(performance.now());
-    if (!stableComplete) stats.stage = "menu-ready";
+    stats.stage = "stable";
     if (barEl) barEl.style.width = "100%";
     if (bootEl) {
       bootEl.classList.add("done");
@@ -2132,31 +2453,28 @@
     }
     scheduleBoard();
   }
-  async function boot() {
-    markStage("paint", 6, 0, 25000);
-    await yieldPaint(); /* 片頭同安全模式按鈕先畫面、先可撳 */
-    await yieldMain(30);
-    if (bootBlocked) {
-      showRecovery(T.failTitle, T.blockedText);
-      return;
-    }
-    /* 階段 1：核心腳本（解析同定義；建立世界喺入面再分段） */
-    var stallTest = params.get("bootStall") === "1" && !safe;
-    markStage("core-script", 12, 0, stallTest ? 2500 : 25000);
+  async function initialize(action) {
+    markStage("renderer-probe", 6, 0, 25000);
+    await probeRenderer();
+    markStage("core-script", 10, 0, 25000);
     await yieldPaint();
-    if (stallTest) await yieldMain(6000); /* 驗證 watchdog 用 */
+    if (softwareMode) await loadScript("assets/software-renderer.js");
+    var stallTest = params.get("bootStall") === "1" && !ultra;
+    if (stallTest) {
+      markStage("boot-stall-test", 12, 3, 2500);
+      await yieldMain(6000);
+    }
     await loadScript("assets/index.js");
-    if (!window.__svCoreReady) throw new Error("core-ready-missing");
-    /* 階段 2：核心分段初始化（存檔→世界→著色器→主選單） */
-    markStage("core-init", 16, 1, 25000);
-    await window.__svCoreReady;
+    if (!window.__svInitCore) throw new Error("core-init-missing");
+    markStage("core-init", 18, 1, 25000);
+    await yieldPaint();
+    await window.__svInitCore();
     stats.coreReadyAt = Math.round(performance.now());
     var fatal = document.getElementById("fatal");
     if ((fatal && !fatal.hidden) || !window.__game) throw new Error("core");
     attachFrameListener();
-    /* 階段 3：擴充模組逐個載入；遊戲迴圈未開始，唔會同首幀搶資源 */
     for (var i = 0; i < modules.length; i++) {
-      markStage("module-" + modules[i][0], modules[i][1] - 6,
+      markStage("module-" + modules[i][0], modules[i][1] - 4,
         modules[i][2], 20000);
       await yieldPaint();
       await loadScript(modules[i][0]);
@@ -2165,31 +2483,113 @@
       await yieldMain(30);
     }
     stats.coreDoneAt = Math.round(performance.now());
-    /* 階段 4：先套用安全級負荷，先開始遊戲迴圈同首幀 */
-    markStage("first-frame", 94, 7, 30000);
+    if (softwareMode) {
+      /* 軟件繪圖：完全不編譯 raymarch 著色器，直接以 Canvas 2D 入遊戲 */
+      markStage("canvas2d-ready", 86, 7, 30000);
+      await yieldPaint();
+    } else {
+      if (!window.__svPrepareShaders) throw new Error("shader-prepare-missing");
+      await window.__svPrepareShaders(function (name, index, total) {
+        markStage("shader-" + name, 68 + Math.round(index * 18 / total), 3, 30000);
+      });
+    }
+    markStage("first-frame", 90, 7, 30000);
     await yieldPaint();
     try {
       if (window.__svPower && window.__svPower.apply) window.__svPower.apply();
     } catch (e) {}
-    if (window.__svStartCore) window.__svStartCore();
+    if (!window.__svStartCore) throw new Error("core-start-missing");
+    window.__svStartCore();
     stats.startedAt = Math.round(performance.now());
     var waited = 0;
-    while (true) {
-      var titleReady = !!document.querySelector("#title .title-card");
-      if (titleReady && stats.frameCount >= 3 && !stats.contextLost) break;
-      if (stats.contextLost || watchdogFired) return;
+    while (!stableComplete) {
+      if (stats.contextLost || watchdogFired)
+        throw new Error(stats.contextLost ? "context-lost" : "watchdog");
       if (waited === 5000 && statusEl)
         statusEl.textContent = T.slowFirstFrame || statusEl.textContent;
+      if (softwareMode && (waited === 6000 || waited === 12000)) {
+        /* 首幀逾時自動降級：再降內部解析度與幀率，不重載頁面 */
+        try {
+          var renderer = window.__game && window.__game.renderer;
+          if (renderer && renderer.degrade) renderer.degrade();
+          caps.fpsCap = 10;
+          if (window.__game && window.__game.settings)
+            window.__game.settings.fpsCap = 10;
+          stats.softwareDegradedAt = Math.round(performance.now());
+        } catch (e) {}
+      }
+      if (softwareMode && waited >= 20000)
+        throw new Error("first-frame-timeout");
       waited += 100;
       await yieldMain(100);
     }
+    markStage("action", 98, 7, 10000);
+    if (window.__svCoreAction) window.__svCoreAction(action);
+    await yieldPaint();
     finishBoot();
   }
+  function startAction(action) {
+    if (loadingPromise || bootComplete) return loadingPromise;
+    startPressed = true;
+    currentAction = action;
+    window.__svBootAction = action;
+    stats.action = action;
+    stats.startPressedAt = Math.round(performance.now());
+    watchdogFired = false;
+    setMenuButtons(false);
+    if (statusEl) statusEl.textContent = M.loading;
+    if (trackEl) trackEl.hidden = false;
+    writeBootMarker("start");
+    loadingPromise = initialize(action).catch(function (err) {
+      stats.errors.push("boot: " + String(err && err.message || err).slice(0, 500));
+      console.error("啟動失敗：", err);
+      loadingPromise = null;
+      startPressed = false;
+      window.__svBootAction = null;
+      var detail = String(err && err.message || err).slice(0, 220);
+      if (softwareMode)
+        showMenuRetry(M.softwareRetry + (detail ? "（" + detail + "）" : ""));
+      else if (!watchdogFired && !stats.contextLost)
+        showMenuRetry(M.retry + (detail ? "（" + detail + "）" : ""));
+      else if (ultra) showMenuRetry(M.retry + (detail ? "（" + detail + "）" : ""));
+      throw err;
+    });
+    /* 按鈕事件不等待 promise；避免未處理 rejection 污染主控台。 */
+    loadingPromise.catch(function () {});
+    return loadingPromise;
+  }
+  startBtn.addEventListener("click", function () {
+    startAction(savedHero ? "continue" : "create");
+  });
+  newBtn.addEventListener("click", function () { startAction("create"); });
+  menuBtn.addEventListener("click", function () { startAction("menu"); });
+  async function bootMenu() {
+    stats.stage = "menu";
+    stats.menuAt = Math.round(performance.now());
+    await yieldPaint();
+    probeRenderer();
+    var resume = params.get("resume");
+    if (["continue", "create", "menu"].indexOf(resume) >= 0) {
+      /* 玩家在上次已按開始；先顯示選單，再以 ultra-safe 繼續原動作。 */
+      await yieldMain(650);
+      startAction(resume);
+    }
+  }
   window.__svBoot = {
-    caps: caps, safe: safe, mobile: mobile,
+    caps: caps, mobile: mobile,
+    get safe() { return safe; },
+    get ultra() { return ultra; },
+    get variant() { return variant; },
+    probe: probeRenderer,
+    get software() { return softwareMode; },
+    get rendererInfo() { return rendererInfo; },
+    start: startAction,
     stats: function () {
-      return { safe: stats.safe, mobile: stats.mobile, caps: stats.caps,
-        stages: stats.stages.slice(), longTasks: stats.longTasks.slice(),
+      return { safe: stats.safe, ultra: stats.ultra, variant: stats.variant,
+        mobile: stats.mobile, caps: stats.caps,
+        menuAt: stats.menuAt, startPressedAt: stats.startPressedAt,
+        action: stats.action, stages: stats.stages.slice(),
+        longTasks: stats.longTasks.slice(),
         longMax: stats.longTasks.reduce(function (a, b) {
           return Math.max(a, b.dur); }, 0),
         contextLost: stats.contextLost, bootDoneAt: stats.bootDoneAt,
@@ -2200,14 +2600,15 @@
         stageAt: stats.stageAt, heartbeatAt: stats.heartbeatAt,
         watchdog: stats.watchdog, prevIncomplete: stats.prevIncomplete,
         prevAttempts: stats.prevAttempts, bootBlocked: stats.bootBlocked,
-        boardLoadedAt: stats.boardLoadedAt, errors: stats.errors.slice() };
+        boardLoadedAt: stats.boardLoadedAt,
+        software: softwareMode, rendererInfo: rendererInfo,
+        softwareStats: window.__svSoftwareStats || null,
+        softwareDegradedAt: stats.softwareDegradedAt || null,
+        shaders: (window.__svShaderStats || []).slice(),
+        errors: stats.errors.slice() };
     }
   };
-  boot().catch(function (err) {
-    stats.errors.push("boot: " + String(err && err.message || err).slice(0, 160));
-    if (!bootComplete && !watchdogFired)
-      showRecovery(T.failTitle, T.failText);
-  });
+  bootMenu();
 })();
 </script>
 </body>
