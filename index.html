@@ -7,9 +7,11 @@
 <title>筆繪荒野基礎版</title>
 <meta name="description" content="筆繪荒野基礎版：鉛筆手繪開放世界動作 RPG，加入飽食度、四季生態、荒野巨獸、墨窟地牢、進階裝備與營火生存循環。生存改作與企劃：Siri Golden。原作 kevintngo，MIT 授權。" />
 <meta name="theme-color" content="#e8e2d4" />
-<link rel="icon" href="assets/static/favicon-32.png" sizes="32x32" type="image/png" />
-<link rel="icon" href="assets/static/favicon.svg" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="assets/static/apple-touch-icon.png" />
+<meta http-equiv="Cache-Control" content="no-cache" />
+<meta http-equiv="Pragma" content="no-cache" />
+<link rel="icon" href="assets/static/favicon-32.png?v=20261218-lang1" sizes="32x32" type="image/png" />
+<link rel="icon" href="assets/static/favicon.svg?v=20261218-lang1" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="assets/static/apple-touch-icon.png?v=20261218-lang1" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="筆繪荒野" />
@@ -1617,21 +1619,8 @@
   #sv-boot { transition: opacity .35s ease; }
   /* 語言選擇係開啟後第一個畫面：揀完之前主選單唔顯示、唔可撳，
      避免先閃主選單再跳語言頁。 */
-  body:not(.sv-lang-chosen) #sv-boot { display: none; }
-  /* 創角四角色預覽：完整顯示唔裁切，選中狀態一眼睇得出 */
-  .class-art { object-fit: contain; background: #f4ecd8; }
-  .class-card.on { outline: 3px solid #b98a3e; outline-offset: 1px; }
-  .class-card.on::after {
-    content: "✓"; position: absolute; top: 6px; left: 6px; z-index: 1;
-    width: 26px; height: 26px; display: grid; place-items: center;
-    border-radius: 50%; background: #ffe9a8; color: #4a2e18;
-    border: 1.8px solid #623c1e; font-size: 16px; font-weight: 700;
-  }
-  @media (orientation: landscape) and (max-height: 500px) {
-    .classes { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
-    .class-card { padding: 8px 10px 10px; }
-    .class-card strong { font-size: 18px; }
-  }
+  body:not(.sv-lang-chosen) #sv-boot,
+  body:not(.sv-lang-chosen) #app { display: none !important; }
   #sv-lang-gate {
     position: fixed; inset: 0; z-index: 130; display: grid; place-items: center;
     padding: max(env(safe-area-inset-top, 0px), 16px) 16px
@@ -2524,22 +2513,22 @@
   };
 
   var modules = [
-    ["assets/survival-ext.js", 40, 4],
-    ["assets/survival-ui.js", 46, 5],
-    ["assets/survival-depth.js", 52, 5],
-    ["assets/survival-final.js", 58, 6],
-    ["assets/survival-buildings.js", 64, 7]
+    ["assets/survival-ext.js?v=20261218-lang1", 40, 4],
+    ["assets/survival-ui.js?v=20261218-lang1", 46, 5],
+    ["assets/survival-depth.js?v=20261218-lang1", 52, 5],
+    ["assets/survival-final.js?v=20261218-lang1", 58, 6],
+    ["assets/survival-buildings.js?v=20261218-lang1", 64, 7]
   ];
   function scheduleBoard() {
     idleMain(1500).then(function () {
-      return loadScript("assets/zh-tw.js");
+      return loadScript("assets/zh-tw.js?v=20261218-lang1");
     }).catch(function (err) {
       stats.errors.push("zh-tw: " + String(err).slice(0, 120));
     }).then(function () {
       var delay = softwareMode ? 10000 : ultra ? 5000 : safe ? 4000 : 2500;
       setTimeout(function () {
         idleMain(2500).then(function () {
-          return loadScript("assets/message-board.js");
+          return loadScript("assets/message-board.js?v=20261218-lang1");
         }).then(function () {
           stats.boardLoadedAt = Math.round(performance.now());
         }).catch(function (err) {
@@ -2603,13 +2592,13 @@
     await probeRenderer();
     markStage("core-script", 10, 0, 25000);
     await yieldPaint();
-    if (softwareMode) await loadScript("assets/software-renderer.js");
+    if (softwareMode) await loadScript("assets/software-renderer.js?v=20261218-lang1");
     var stallTest = params.get("bootStall") === "1" && !ultra;
     if (stallTest) {
       markStage("boot-stall-test", 12, 3, 2500);
       await yieldMain(6000);
     }
-    await loadScript("assets/index.js");
+    await loadScript("assets/index.js?v=20261218-lang1");
     if (!window.__svInitCore) throw new Error("core-init-missing");
     markStage("core-init", 18, 1, 25000);
     await yieldPaint();
