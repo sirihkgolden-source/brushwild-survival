@@ -1151,44 +1151,57 @@
 })();
 
 /* ===== 省電模式：畫質優先／平衡省電（預設）／極致省電 =====
-   平衡／極致限制 30 FPS、WebGL 渲染解析度縮放（UI DOM 保持清晰）、
-   減少陰影投射與環境粒子；面板／標題／靜止時再降幀，隱藏時暫停
-   （rAF 本身暫停，恢復時重置幀時鐘，核心 dt 上限 0.05 秒，
-   不跳時間、不扣飽食）；存檔節流，隱藏／離開頁面即時保存。 */
+   定案：所有模式一律原作完整著色器（人物／NPC／建築／地形
+   完整手繪細節），省電只限幀率與解析度，另可減少環境粒子與
+   陰影投射數量；永不以 lite／ultra／generic 實體代替人物。
+   面板／標題／靜止時再降幀，隱藏時暫停（rAF 本身暫停，恢復時
+   重置幀時鐘，核心 dt 上限 0.05 秒，不跳時間、不扣飽食）；
+   存檔節流，隱藏／離開頁面即時保存。 */
 (function () {
+  var bootCaps0 = window.__svBootCaps || {};
+  var isMobile = !!bootCaps0.mobile;
+  /* scene = 場景（地形／建築）內部縮放；scale = 畫布 DPR 倍率。
+     正常值回復原作：手機 scene 0.62、桌面 0.8。 */
   var MODES = {
-    quality:  { label: "畫質優先", variant: "full", fps: 60, scale: 1, quality: "high",
-      steady: false, casters: 24, particle: 1,    syncMs: 90,
+    quality:  { label: "畫質優先", variant: "full", fps: 60, scale: 1,
+      scene: isMobile ? 0.8 : 1, quality: "high",
+      casters: 24, particle: 1,    syncMs: 90,
       saveMs: 0,    panelFps: 20, titleFps: 30, idleFps: 30 },
-    balanced: { label: "平衡省電", variant: "lite", fps: 30, scale: 0.7, quality: "low",
-      steady: true,  casters: 14, particle: 0.5,  syncMs: 160,
+    balanced: { label: "平衡省電", variant: "full", fps: 30, scale: 1,
+      scene: isMobile ? 0.62 : 0.8, quality: "high",
+      casters: 24, particle: 1,    syncMs: 160,
       saveMs: 4000, panelFps: 10, titleFps: 15, idleFps: 15 },
-    extreme:  { label: "極致省電", variant: "ultra", fps: 30, scale: 0.55, quality: "low",
-      steady: true,  casters: 8,  particle: 0.25, syncMs: 280,
+    extreme:  { label: "極致省電", variant: "full", fps: 30, scale: 0.67,
+      scene: 0.45, quality: "high",
+      casters: 8,  particle: 0.25, syncMs: 280,
       saveMs: 8000, panelFps: 8,  titleFps: 10, idleFps: 10 }
   };
   var KEY = "brushwild.power.v1";
-  /* 所有裝置首次開啟都係安全級啟動；舊存檔入面嘅畫質選擇唔會
-     自動提升負荷，玩家今次入設定主動揀先解除封頂。 */
-  var mode = "safeboot";
-  var SAFE_CFG = window.__svUltraSafe
-    ? { label: "極致安全啟動", variant: "ultra", fps: 30, scale: 0.25,
-        quality: "low", steady: true, casters: 3, particle: 0.05,
+  /* 預設即原作完整畫質（平衡省電：手機限 30 FPS、合理解析度）；
+     safe／ultra 啟動復原只再降解析度，人物與世界保持完整。 */
+  var mode = "balanced";
+  var BOOT_CFG = window.__svUltraSafe
+    ? { label: "極致安全啟動", variant: "full", fps: 30, scale: 0.67,
+        scene: 0.45, quality: "high", casters: 8, particle: 0.25,
         syncMs: 420, saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 }
-    : { label: "安全級啟動", variant: window.__svBootCaps && window.__svBootCaps.variant || "lite",
-        fps: 30, scale: window.__svSafe ? 0.32 : 0.4, quality: "low",
-        steady: true, casters: 6, particle: 0.1, syncMs: 320,
-        saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
+    : window.__svSafe
+    ? { label: "安全啟動", variant: "full", fps: 30, scale: 0.8,
+        scene: 0.5, quality: "high", casters: 12, particle: 0.5,
+        syncMs: 320, saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 }
+    : { label: "平衡省電", variant: "full", fps: isMobile ? 30 : 60,
+        scale: 1, scene: isMobile ? 0.62 : 0.8, quality: "high",
+        casters: 24, particle: 1,
+        syncMs: 160, saveMs: 4000, panelFps: 10, titleFps: 15, idleFps: 15 };
   /* 軟件繪圖（CPU 繪圖）：Canvas 2D 超低負荷，15 FPS、零環境粒子、
      不編譯任何著色器；畫質模式切換在此模式下停用。 */
   var SOFTWARE_CFG = { label: "超低負荷模式", variant: "canvas2d", fps: 15,
-    scale: 0.3, quality: "low", steady: true, casters: 0, particle: 0,
+    scale: 0.3, scene: 0.25, quality: "low", casters: 0, particle: 0,
     syncMs: 420, saveMs: 8000, panelFps: 8, titleFps: 10, idleFps: 10 };
   var preparingVariant = null;
   var lastVariantError = "";
   function cfg() {
     if (window.__svSoftware) return SOFTWARE_CFG;
-    return (window.__svSafe || !userLifted) ? SAFE_CFG : MODES[mode];
+    return userLifted ? MODES[mode] : BOOT_CFG;
   }
 
   var patchedGame = null;
@@ -1217,11 +1230,10 @@
     g.resize = function () {
       var rect = g.canvas.getBoundingClientRect();
       var caps = window.__svBootCaps;
-      /* 低負荷預設封頂唔可以俾後載模組覆寫返上去（舊版手機
-         DPR 1.5、sceneScale 0.56，抵銷咗啟動封頂）。 */
-      var dprCap = window.__svSafe ? 1
-        : (caps && caps.low && !userLifted ? caps.dprCap
-          : caps && caps.mobile ? 1.5 : 2);
+      /* 畫布 DPR：手機封頂 1.5、桌面 2，再乘模式解析度倍率。
+         正常預設倍率 1，唔再將畫布壓到 CSS 闊度嘅四成。 */
+      var dprCap = caps && caps.dprCap ? caps.dprCap
+        : caps && caps.mobile ? 1.5 : 2;
       var dpr = Math.min(window.devicePixelRatio || 1, dprCap) * cfg().scale;
       g.renderer.resize(Math.max(1, Math.round(rect.width)),
         Math.max(1, Math.round(rect.height)), dpr);
@@ -1310,18 +1322,13 @@
     patch(g);
     var c = cfg();
     g.settings.fpsCap = effectiveFps(g);
-    var bootCaps = window.__svBootCaps;
-    if (bootCaps && bootCaps.low && !userLifted && bootCaps.fpsCap)
-      g.settings.fpsCap = Math.min(g.settings.fpsCap, bootCaps.fpsCap);
-    g.settings.quality = c.quality; /* 非 auto：停用自動升解析度 */
-    g.renderer.quality = g.renderer.shaderVariant === "full" ? c.quality : "low";
-    g.renderer.steady = c.steady || !!g.settings.steadyLines;
+    g.settings.quality = c.quality; /* 非 auto：解析度固定，唔自動升降 */
+    g.renderer.quality = c.quality;
+    g.renderer.steady = !!g.settings.steadyLines;
     if (g.view)
-      g.view.smooth = mode === "quality" ? !!g.settings.smoothFigures : false;
-    if (!g.renderer.software) {
-      var target = window.__svUltraSafe ? 0.2 : window.__svSafe ? 0.25 : 0.8 * c.scale;
-      if (bootCaps && bootCaps.low && !userLifted)
-        target = Math.min(target, bootCaps.sceneScale);
+      g.view.smooth = !!g.settings.smoothFigures;
+    if (!g.renderer.softwareCanvas) {
+      var target = c.scene;
       if (Math.abs((g.renderer.scale || 0) - target) > 0.001) {
         g.renderer.scale = target;
         forceResize = true;
@@ -1334,7 +1341,7 @@
   function announceMode() {
     var g = window.__game, c = cfg();
     var text = "已切換至「" + c.label + "」：" + c.fps + " FPS、渲染解析度 " +
-      Math.round(c.scale * 100) + "%，介面保持清晰；下次開啟會先以安全級負荷啟動。";
+      Math.round(c.scale * 100) + "%，人物與世界保持原作完整畫質，介面保持清晰。";
     if (g && g.survival && g.survival.say) g.survival.say(text);
   }
   async function setMode(next, announce) {
@@ -1343,14 +1350,6 @@
     if (window.__svSoftware) {
       if (announce && g && g.survival && g.survival.say)
         g.survival.say("目前以超低負荷模式運行：簡化畫面、低內部解析度與 15 FPS，玩法與存檔不變。");
-      updateSettingsUI();
-      return false;
-    }
-    if (window.__svSafe) {
-      if (announce && g && g.survival && g.survival.say)
-        g.survival.say(window.__svUltraSafe
-          ? "目前以極致安全模式開啟，會維持最精簡著色器、低解析度與 30 FPS。"
-          : "目前以安全模式開啟，會維持精簡著色器、低解析度與 30 FPS。");
       updateSettingsUI();
       return false;
     }
@@ -1363,20 +1362,19 @@
       updateSettingsUI();
       if (announce && g && g.survival && g.survival.say)
         g.survival.say(targetVariant === "full"
-          ? "正在逐個準備完整畫質著色器，準備期間繼續使用精簡版……"
-          : "正在準備精簡著色器，準備期間維持目前畫面……");
+          ? "正在逐個準備完整畫質著色器……"
+          : "正在準備著色器，準備期間維持目前畫面……");
       try {
         await window.__svSetShaderVariant(targetVariant, function (name) {
           if (announce && g && g.survival && g.survival.say)
-            g.survival.say("正在準備" + (targetVariant === "full" ? "完整" : "精簡") +
-              "畫質：" + name + "……");
+            g.survival.say("正在準備完整畫質：" + name + "……");
         });
       } catch (err) {
         preparingVariant = null;
         lastVariantError = String(err && err.message || err).slice(0, 300);
         updateSettingsUI();
         if (announce && g && g.survival && g.survival.say)
-          g.survival.say("畫質準備失敗，繼續使用目前精簡版。");
+          g.survival.say("畫質準備失敗，繼續使用目前完整畫質。");
         console.error("著色器變體準備失敗：", err);
         return false;
       }
@@ -1389,15 +1387,18 @@
       caps.userLifted = true;
       caps.variant = targetVariant;
       if (next === "quality") {
-        caps.dprCap = 2; caps.renderScale = 1; caps.sceneScale = 0.8;
+        caps.dprCap = 2; caps.renderScale = 1;
+        caps.sceneScale = MODES.quality.scene;
         caps.fpsCap = 60; caps.chunkBatch = 2; caps.fillMs = 8;
         caps.skipWarm = true;
       } else if (next === "balanced") {
-        caps.dprCap = 1.5; caps.renderScale = 0.7; caps.sceneScale = 0.56;
+        caps.dprCap = isMobile ? 1.5 : 2; caps.renderScale = 1;
+        caps.sceneScale = MODES.balanced.scene;
         caps.fpsCap = 30; caps.chunkBatch = 1; caps.fillMs = 4;
         caps.skipWarm = true;
       } else {
-        caps.dprCap = 1; caps.renderScale = 0.4; caps.sceneScale = 0.32;
+        caps.dprCap = isMobile ? 1.5 : 2; caps.renderScale = 0.67;
+        caps.sceneScale = MODES.extreme.scene;
         caps.fpsCap = 30; caps.chunkBatch = 1; caps.fillMs = 3;
         caps.skipWarm = true;
       }
@@ -1423,11 +1424,11 @@
       '<p class="dim sv-power-hint">' +
       (window.__svSoftware
         ? '偵測到軟件繪圖，已啟用超低負荷模式：簡化畫面、低內部解析度與 15 FPS，玩法與存檔不變。介面文字不受影響。'
-        : '預設使用精簡著色器與安全級啟動：30 FPS、低解析度。' +
-          '玩家主動選擇畫質優先後，才逐個非阻塞準備完整著色器；準備期間繼續使用精簡版。' +
-          '平衡省電維持精簡版，極致省電改用最精簡版。介面文字不受影響。' +
-          (window.__svUltraSafe ? '目前以極致安全模式開啟，會維持最精簡著色器與 30 FPS。'
-            : window.__svSafe ? '目前以安全模式開啟，會維持精簡著色器、低解析度與 30 FPS。' : '')) +
+        : '所有模式都係原作完整畫質：人物、NPC、建築與地形保持手繪細節。' +
+          '平衡省電（預設）限 30 FPS 與合理解析度；畫質優先 60 FPS、全解析度；' +
+          '極致省電只再降解析度、粒子與陰影。介面文字不受影響。' +
+          (window.__svUltraSafe && !userLifted ? '目前以極致安全模式開啟，只降低解析度與限 30 FPS，揀上面模式可回復。'
+            : window.__svSafe && !userLifted ? '目前以安全模式開啟，只降低解析度與限 30 FPS，揀上面模式可回復。' : '')) +
       '</p>' +
       '<div class="sv-power-btns" role="group" aria-label="省電模式">' +
       '<button type="button" data-power="quality">畫質優先</button>' +
@@ -1473,10 +1474,9 @@
       mobile: !!(window.__svBootCaps && window.__svBootCaps.mobile),
       low: !!(window.__svBootCaps && window.__svBootCaps.low),
       userLifted: userLifted,
-      dprCap: window.__svSafe ? 1 :
-        (window.__svBootCaps && window.__svBootCaps.low && !userLifted
-          ? window.__svBootCaps.dprCap
-          : window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2),
+      dprCap: window.__svBootCaps && window.__svBootCaps.dprCap
+        ? window.__svBootCaps.dprCap
+        : window.__svBootCaps && window.__svBootCaps.mobile ? 1.5 : 2,
       deviceDpr: window.devicePixelRatio || 1,
       renderScale: cfg().scale,
       sceneScale: g && g.renderer ? g.renderer.scale : null,
